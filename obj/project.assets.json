@@ -14,11 +14,11 @@
   "project": {
     "version": "1.0.0",
     "restore": {
-      "projectUniqueName": "C:\\Desktop\\riscv64.demo\\VmProject.csproj",
+      "projectUniqueName": "C:\\Desktop\\misc64.demo\\VmProject.csproj",
       "projectName": "VmProject",
-      "projectPath": "C:\\Desktop\\riscv64.demo\\VmProject.csproj",
+      "projectPath": "C:\\Desktop\\misc64.demo\\VmProject.csproj",
       "packagesPath": "C:\\Users\\Earl\\.nuget\\packages\\",
-      "outputPath": "C:\\Desktop\\riscv64.demo\\obj\\",
+      "outputPath": "C:\\Desktop\\misc64.demo\\obj\\",
       "projectStyle": "PackageReference",
       "fallbackFolders": [
         "D:\\Program Files (x86)\\Microsoft Visual Studio\\Shared\\NuGetPackages"

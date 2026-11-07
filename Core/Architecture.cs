@@ -1,48 +1,97 @@
 namespace VmProject.Core;
 
-/// <summary>Коды команд MISC VM (6-битный opcode).</summary>
+/// <summary>Команды собственной минимальной регистровой ISA.</summary>
 public enum Opcode : byte
 {
-    // Системные
-    Nop   = 0x00, // Пустая операция / выравнивание
-    Halt  = 0x01, // Штатный останов процессора
-    Hcf   = 0x02, // Halt and Catch Fire! Жесткая блокировка ядра (вечный цикл / прерывание / паника / смерть / кровь / синий экран)
+	// Системные команды
+	Nop     = 0x00,		// Пустая операция; остальные поля команды равны нулю (Simple).
+	Halt    = 0x01,		// Штатная остановка виртуальной машины (Simple).
+	Hcf     = 0x02,		// Фатальная остановка VM с диагностикой Kernel Panic (Simple).
 
-    // Память и константы (стек данных)
-    Ldi   = 0x03, // Положить число на стек данных (T)
-    Load  = 0x04, // Чтение из RAM: [T] -> T
-    Store = 0x05, // Запись в RAM: S -> [T]
-    ToR   = 0x06, // Перенести из стека данных в стек возвратов (T -> R)
-    FromR = 0x07, // Перенести из стека возвратов в стек данных (R -> T)
+	// Пересылка данных и память
+	Mov     = 0x03,		// Копировать значение из rs1 в rd (R); другие формы MOV — псевдооперации ассемблера.
+	Ldi     = 0x04,		// Загрузить signed immediate в rd (I).
+	Load    = 0x05,		// Загрузить 64-битное значение из памяти по base+offset в rd (I).
+	Store   = 0x06,		// Записать значение rd в память по адресу base+offset (I).
 
-    // Арифметика и логика (над T и S)
-    Add   = 0x08, // T = S + T
-    And   = 0x09, // T = S & T
-    Xor   = 0x0A, // T = S ^ T (заменяет инверсию Not)
-    Shr   = 0x0B, // T = T >> 1 (сдвиг строго на 1 бит)
+	// Арифметика и логика: результат записывается в rd
+	Add     = 0x07,		// rd = rs1 + rs2 (R); результат по модулю 2^64.
+	Sub     = 0x08,		// rd = rs1 - rs2 (R); результат по модулю 2^64.
+	Mul     = 0x09,		// rd = младшие 64 бита произведения rs1*rs2 (R).
+	And     = 0x0A,		// Побитовое И: rd = rs1 & rs2 (R).
+	Or      = 0x0B,		// Побитовое ИЛИ: rd = rs1 | rs2 (R).
+	Xor     = 0x0C,		// Побитовое исключающее ИЛИ: rd = rs1 ^ rs2 (R).
+	Not     = 0x0D,		// Побитовая инверсия: rd = ~rs1; rs2 равен нулю (R).
+	Shl     = 0x0E,		// Логический сдвиг влево; число сдвига — младшие 6 бит rs2 (R).
+	Shr     = 0x0F,		// Логический сдвиг вправо; число сдвига — младшие 6 бит rs2 (R).
 
-    // Управление потоком
-    Jmp   = 0x0C, // Безусловный переход
-    Jz    = 0x0D, // Переход, если T == 0
-    Call  = 0x0E, // Вызов функции (адрес возврата -> стек возвратов)
-    Ret   = 0x0F  // Возврат из функции
+	// Переходы сравнивают регистры напрямую; скрытые флаги не используются
+	Je      = 0x10,		// Перейти, если rs1 == rs2 (B).
+	Jne     = 0x11,		// Перейти, если rs1 != rs2 (B).
+	Jlt     = 0x12,		// Signed-переход, если rs1 < rs2 (B).
+	Jgt     = 0x13,		// Signed-переход, если rs1 > rs2 (B).
+	Jmp     = 0x14,		// Безусловный относительный переход (J).
+	Call    = 0x15,		// Сохранить адрес возврата и перейти относительно PC (J).
+	Ret     = 0x16		// Вернуться по адресу со стека вызовов (Simple).
 }
 
-public enum InstructionFormat { Simple, R, I, J, S }
+/// <summary>Формат размещения операндов в 32-битной машинной команде.</summary>
+public enum InstructionFormat
+{
+	Simple, 			// Только opcode, остальные биты зарезервированы.
+	R,      			// Opcode и три регистра: rd, rs1, rs2.
+	I,      			// Opcode, rd, базовый/исходный регистр и 14-битный immediate.
+	B,      			// Opcode, два регистра сравнения и смещение условного перехода.
+	J       			// Opcode и 26-битное смещение безусловного перехода/вызова.
+}
 
-[Flags]
-public enum CpuFlags { None = 0, Zero = 1, Negative = 2, Carry = 4, Overflow = 8 }
-
+/// <summary>Категории ошибок виртуальной машины.</summary>
 public enum CpuError
 {
-    Assembly, InvalidInstruction, MemoryAccess, StackOverflow, StackUnderflow,
-    DivisionByZero, StepAfterHalt, StepLimit, HaltAndCatchFire
+	Assembly,			// Ошибка исходного текста ассемблера.
+	InvalidInstruction,	// Неизвестный opcode или неверно закодированные поля.
+	MemoryAccess,		// Недопустимый адрес или обращение за границу памяти.
+	StackOverflow,		// Переполнение стека вызовов.
+	StackUnderflow,		// Возврат при пустом стеке вызовов.
+	StepAfterHalt,		// Попытка продолжить после HALT.
+	StepLimit,			// Достигнут лимит команд в Run.
+	HaltAndCatchFire	// Выполнена команда HCF.
 }
 
-/// <summary>Поля, извлечённые из 32-битной команды.</summary>
+/// <summary>Единая диагностическая ошибка ассемблера или процессора.</summary>
+public sealed class CpuException : Exception
+{
+    public CpuError Kind { get; }
+    public uint? Pc { get; }
+    public string? SourceName { get; }
+    public int? LineNumber { get; }
+    public string? SourceText { get; }
+
+    public CpuException(CpuError kind, string message, uint? pc = null,
+        string? sourceName = null, int? lineNumber = null, string? sourceText = null)
+        : base(message)
+    {
+        Kind = kind;
+        Pc = pc;
+        SourceName = sourceName;
+        LineNumber = lineNumber;
+        SourceText = sourceText;
+    }
+
+    public override string ToString()
+    {
+        string location = SourceName is null ? "" : $"{SourceName}:{LineNumber}: ";
+        string line = SourceText is null ? "" : $"\n    {SourceText.Trim()}";
+        string pc = Pc is null ? "" : $" [PC=0x{Pc:X8}]";
+        return $"{location}{Message}{pc}{line}";
+    }
+}
+
+/// <summary>Поля команды, извлечённые декодером. Неиспользуемые поля равны нулю.</summary>
 public readonly record struct DecodedInstruction(
-    Opcode Opcode,
-    int Rd,
-    int Rs1,
-    int Rs2,
-    int Immediate);
+	Opcode Opcode,
+	InstructionFormat Format,
+	int Rd = 0,
+	int Rs1 = 0,
+	int Rs2 = 0,
+	int Immediate = 0);

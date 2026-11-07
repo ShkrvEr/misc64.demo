@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("VmProject")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+b7a757e7f0c2822e49d3e29e0e810fff77f1e781")]
 [assembly: System.Reflection.AssemblyProductAttribute("VmProject")]
 [assembly: System.Reflection.AssemblyTitleAttribute("VmProject")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]
