@@ -1,4 +1,4 @@
-namespace VmProject.Core;
+namespace Core;
 
 /// <summary>Команды собственной минимальной регистровой ISA.</summary>
 public enum Opcode : byte
@@ -91,7 +91,7 @@ public sealed class CpuException : Exception
 public readonly record struct DecodedInstruction(
 	Opcode Opcode,
 	InstructionFormat Format,
-	int Rd = 0,
+	int Rd 	= 0,
 	int Rs1 = 0,
 	int Rs2 = 0,
 	int Immediate = 0);

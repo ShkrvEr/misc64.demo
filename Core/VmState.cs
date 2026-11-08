@@ -1,4 +1,4 @@
-namespace VmProject.Core;
+namespace Core;
 
 /// <summary>Состояния виртуальной машины.</summary>
 public enum VmState

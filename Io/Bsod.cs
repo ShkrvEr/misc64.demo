@@ -1,4 +1,4 @@
-namespace VmProject.Io;
+namespace Io;
 
 /// <summary>Диагностический экран, показываемый при HCF.</summary>
 public static class Bsod

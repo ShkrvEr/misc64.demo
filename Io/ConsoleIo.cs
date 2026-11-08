@@ -1,4 +1,4 @@
-namespace VmProject.Io;
+namespace Io;
 
 /// <summary>Обработка консольного memory-mapped I/O.</summary>
 public sealed class ConsoleIo

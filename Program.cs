@@ -1,4 +1,4 @@
-using VmProject.Core;
+using Core;
 
 // Simple: команда без операндов
 uint simpleWord = Encoder.EncodeSimple(Opcode.Hcf);

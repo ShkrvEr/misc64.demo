@@ -1,4 +1,4 @@
-namespace VmProject.Core;
+namespace Core;
 
 /// <summary>
 /// Превращает одно 32-битное машинное слово в поля команды.
@@ -48,10 +48,13 @@ public static class Decoder
 		// Изначально читаем поля регистров из общей раскладки:
 		// rd находится в битах 25–22, rs1 — 21–18, rs2 — 17–14.
 		// Для некоторых форматов эти поля будут не нужны или имеют другой смысл.
-		int rd = (int)((word >> 22) & RegisterMask);
+		int rd 	= (int)((word >> 22) & RegisterMask);
 		int rs1 = (int)((word >> 18) & RegisterMask);
 		int rs2 = (int)((word >> 14) & RegisterMask);
 		int immediate;
+
+		if (opcode == Opcode.Ldi && rs1 != 0)
+			throw new CpuException(CpuError.InvalidInstruction, $"LDI передан с ненулем регистром. Ожидалось rs1 = 0, но получено rs1 = {rs1}.");
 
 		switch (format)
 		{
@@ -120,12 +123,12 @@ public static class Decoder
 	/// </summary>
 	public static InstructionFormat FormatOf(Opcode opcode) => opcode switch
 	{
-		Opcode.Nop or Opcode.Halt or Opcode.Hcf or Opcode.Ret => InstructionFormat.Simple,
+		Opcode.Nop or Opcode.Halt or Opcode.Hcf or Opcode.Ret 								=> InstructionFormat.Simple,
 		Opcode.Mov or Opcode.Add or Opcode.Sub or Opcode.Mul or Opcode.And or Opcode.Or
-			or Opcode.Xor or Opcode.Not or Opcode.Shl or Opcode.Shr => InstructionFormat.R,
-		Opcode.Ldi or Opcode.Load or Opcode.Store => InstructionFormat.I,
-		Opcode.Je or Opcode.Jne or Opcode.Jlt or Opcode.Jgt => InstructionFormat.B,
-		Opcode.Jmp or Opcode.Call => InstructionFormat.J,
+			or Opcode.Xor or Opcode.Not or Opcode.Shl or Opcode.Shr 						=> InstructionFormat.R,
+		Opcode.Ldi or Opcode.Load or Opcode.Store 											=> InstructionFormat.I,
+		Opcode.Je or Opcode.Jne or Opcode.Jlt or Opcode.Jgt 								=> InstructionFormat.B,
+		Opcode.Jmp or Opcode.Call 															=> InstructionFormat.J,
 		_ => throw new ArgumentOutOfRangeException(nameof(opcode), "Unknown opcode.")
 	};
 

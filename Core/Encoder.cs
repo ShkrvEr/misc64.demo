@@ -1,4 +1,4 @@
-namespace VmProject.Core;
+namespace Core;
 
 /// <summary>
 /// Собирает opcode и поля операндов в одно 32-битное машинное слово.
@@ -52,6 +52,9 @@ public static class Encoder
 	/// </summary>
 	public static uint EncodeI(Opcode opcode, int rd, int rs1, int immediate)
 	{
+		if (opcode == Opcode.Ldi && rs1 != 0)
+			throw new CpuException(CpuError.InvalidInstruction, $"LDI передан с ненулем регистром. Ожидалось rs1 = 0, но получено rs1 = {rs1}.");
+
 		RequireFormat(opcode, InstructionFormat.I);
 		CheckRegister(rd, nameof(rd));
 		CheckRegister(rs1, nameof(rs1));

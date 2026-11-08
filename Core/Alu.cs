@@ -1,4 +1,4 @@
-namespace VmProject.Core;
+namespace Core;
 
 /// <summary>Арифметические и логические операции и вычисление флагов.</summary>
 public sealed class Alu
