@@ -1,4 +1,4 @@
-namespace Core;
+namespace misc64.Core;
 
 /// <summary>
 /// Собирает opcode и поля операндов в одно 32-битное машинное слово.

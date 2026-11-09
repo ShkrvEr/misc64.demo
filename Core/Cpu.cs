@@ -1,4 +1,4 @@
-namespace Core;
+namespace misc64.Core;
 
 /// <summary>Состояние CPU и цикл выполнения виртуальной машины.</summary>
 public sealed class Cpu

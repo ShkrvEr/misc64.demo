@@ -1,4 +1,4 @@
-namespace Io;
+namespace misc64.Io;
 
 /// <summary>Диагностический экран, показываемый при HCF.</summary>
 public static class Bsod

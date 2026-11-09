@@ -1,4 +1,4 @@
-namespace Core;
+namespace misc64.Core;
 
 /// <summary>Раздельные области памяти команд и данных.</summary>
 public class Memory

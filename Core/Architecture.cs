@@ -1,4 +1,4 @@
-namespace Core;
+namespace misc64.Core;
 
 /// <summary>Команды собственной минимальной регистровой ISA.</summary>
 public enum Opcode : byte

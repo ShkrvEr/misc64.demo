@@ -1,4 +1,4 @@
-namespace VmProject.Loader;
+namespace misc64.Loader;
 
 /// <summary>Загрузка сырого образа команд в память code[].</summary>
 public sealed class BinaryLoader

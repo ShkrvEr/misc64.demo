@@ -1,4 +1,4 @@
-namespace Core;
+namespace misc64.Core;
 
 /// <summary>
 /// Превращает одно 32-битное машинное слово в поля команды.

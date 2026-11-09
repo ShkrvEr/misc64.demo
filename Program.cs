@@ -1,4 +1,4 @@
-using Core;
+using misc64.Core;
 
 // Simple: команда без операндов
 uint simpleWord = Encoder.EncodeSimple(Opcode.Hcf);
