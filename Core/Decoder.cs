@@ -46,7 +46,7 @@ public static class Decoder
 		InstructionFormat format = FormatOf(opcode);
 
 		// Изначально читаем поля регистров из общей раскладки:
-		// rd находится в битах 25–22, rs1 — 21–18, rs2 — 17–14.
+		// rd находится в битах 25–22, rs1 - 21–18, rs2 - 17–14.
 		// Для некоторых форматов эти поля будут не нужны или имеют другой смысл.
 		int rd 	= (int)((word >> 22) & RegisterMask);
 		int rs1 = (int)((word >> 18) & RegisterMask);
@@ -88,7 +88,7 @@ public static class Decoder
 				break;
 
 			case InstructionFormat.B:
-				// В B-формате rd отсутствует: поля 25–22 и 21–18 — это два
+				// В B-формате rd отсутствует: поля 25–22 и 21–18 - это два
 				// сравниваемых регистра. Смещение занимает биты 17–4.
 				// Младшие четыре зарезервированных бита должны быть нулевыми.
 				Require((word & IReservedMask) == 0, "B-format has nonzero reserved bits.");

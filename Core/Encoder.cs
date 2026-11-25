@@ -38,7 +38,7 @@ public static class Encoder
 			throw new ArgumentException("This instruction does not use rs2.", nameof(rs2));
 
 		// Ставим каждое значение в его участок слова:
-		// opcode — биты 31–26, rd — 25–22, rs1 — 21–18, rs2 — 17–14.
+		// opcode - биты 31–26, rd - 25–22, rs1 - 21–18, rs2 - 17–14.
 		// Младшие 14 бит не используются и остаются нулевыми.
 		return ((uint)opcode << 26)
 			 | ((uint)rd << 22)
@@ -60,7 +60,7 @@ public static class Encoder
 		CheckRegister(rs1, nameof(rs1));
 		CheckSigned(immediate, 14, nameof(immediate));
 
-		// В I-формате rd занимает биты 25–22, rs1 — 21–18.
+		// В I-формате rd занимает биты 25–22, rs1 - 21–18.
 		// Immediate занимает биты 17–4, поэтому сдвигается влево на 4.
 		// Последние 4 бита зарезервированы и остаются нулевыми.
 		// Маска 0x3FFF оставляет ровно 14 бит immediate в дополнительном коде.
@@ -98,7 +98,7 @@ public static class Encoder
 		RequireFormat(opcode, InstructionFormat.J);
 		CheckSigned(wordOffset, 26, nameof(wordOffset));
 
-		// Opcode записывается в старшие 6 бит, смещение — в младшие 26 бит.
+		// Opcode записывается в старшие 6 бит, смещение - в младшие 26 бит.
 		return ((uint)opcode << 26) | ((uint)wordOffset & 0x03FF_FFFF);
 	}
 
