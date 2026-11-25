@@ -1,6 +1,6 @@
 namespace misc64.Io;
 
-/// <summary>Диагностический экран, показываемый при HCF.</summary>
+/// <summary>Диагностический экран, показываемый при HCF</summary>
 public static class Bsod
 {
     public static void Show(string details) =>

@@ -2,10 +2,10 @@ using misc64.Core;
 
 namespace misc64.Assembler;
 
-/// <summary>Читает asm-файл в два прохода и превращает команды в машинные слова.</summary>
+/// <summary>Читает asm-файл в два прохода и превращает команды в машинные слова</summary>
 public class Assembler
 {
-	// Метка с индексом i и её адрес хранятся в ячейках с одинаковым индексом.
+	// Метка с индексом i и её адрес хранятся в ячейках с одинаковым индексом
 	private string[] labelNames = new string[100];
 	private int[] labelAddresses = new int[100];
 	private int labelCount;
@@ -15,14 +15,14 @@ public class Assembler
 	{
 		string[] lines = File.ReadAllLines(fileName);
 
-		// Первый проход заранее запоминает все метки.
+		// Первый проход заранее запоминает все метки
 		FirstRun(lines);
 
-		// Временный вывод таблицы меток оставлен для проверки первого прохода.
+		// Временный вывод таблицы меток оставлен для проверки первого прохода
 		for (int i = 0; i < labelCount; i++)
 			Console.WriteLine($"{labelNames[i]} = {labelAddresses[i]}");
 
-		// Во втором проходе кодируем команды и теперь уже можем находить метки.
+		// Во втором проходе кодируем команды и теперь уже можем находить метки
 		return SecondRun(lines);
 	}
 
@@ -43,7 +43,7 @@ public class Assembler
 				if (labelCount >= labelNames.Length)
 					throw new FormatException("В программе слишком много меток (максимум 100).");
 
-				string labelName = line.Substring(0, line.Length - 1).Trim();				// Убираем двоеточие с конца имени.
+				string labelName = line.Substring(0, line.Length - 1).Trim();				// Убираем двоеточие с конца имени
 				if (labelName == "")
 					throw new FormatException("Имя метки не может быть пустым.");
 
@@ -53,7 +53,7 @@ public class Assembler
 			}
 			else
 			{
-				// Каждая команда занимает 4 байта.
+				// Каждая команда занимает 4 байта
 				address += 4;
 				commandCount++;
 			}
@@ -62,7 +62,7 @@ public class Assembler
 
 	private uint[] SecondRun(string[] lines)
 	{
-		uint[] machineCode = new uint[commandCount];	// По одному слову на каждую команду из исходного файла.
+		uint[] machineCode = new uint[commandCount];	// По одному слову на каждую команду из исходного файла
 		int commandIndex = 0;
 		int address = 0;
 
@@ -72,7 +72,7 @@ public class Assembler
 			if (line == "" || line.EndsWith(":"))
 				continue;
 
-			// Убираем запятые и делаем табы пробелами, чтобы разделить операнды.
+			// Убираем запятые и делаем табы пробелами, чтобы разделить операнды
 			line = line.Replace(",", " ");
 			line = line.Replace('\t', ' ');
 			string[] parts = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
@@ -92,10 +92,10 @@ public class Assembler
 
 	private uint EncodeInstruction(string op, string[] args, int address)
 	{
-		// Сначала узнаём числовой код команды по её текстовому имени.
+		// Сначала узнаём числовой код команды по её текстовому имени
 		Opcode opcode = ParseOpcode(op);
 
-		// Затем выбираем обработчик по формату команды, как он задан в Decoder/Architecture.
+		// Затем выбираем обработчик по формату команды, как он задан в Decoder/Architecture
 		InstructionFormat format = Decoder.FormatOf(opcode);
 		switch (format)
 		{
@@ -116,7 +116,7 @@ public class Assembler
 
 	private Opcode ParseOpcode(string op)
 	{
-		// Здесь перечислены только команды, реально объявленные в Architecture.cs.
+		// Здесь перечислены только команды, реально объявленные в Architecture.cs
 		return op switch
 		{
 			"NOP"	=> Opcode.Nop,
@@ -156,7 +156,7 @@ public class Assembler
 
 	private uint EncodeR(Opcode opcode, string[] args)
 	{
-		// MOV и NOT используют два регистра; арифметические команды - три.
+		// MOV и NOT используют два регистра; арифметические команды - три
 		if (opcode == Opcode.Mov || opcode == Opcode.Not)
 		{
 			if (args.Length != 2)
@@ -178,7 +178,7 @@ public class Assembler
 
 	private uint EncodeI(Opcode opcode, string[] args)
 	{
-		// I-формат общий, но LDI, LOAD и STORE по-разному используют его поля.
+		// I-формат общий, но LDI, LOAD и STORE по-разному используют его поля
 		if (opcode == Opcode.Ldi)
 		{
 			if (args.Length != 2)
@@ -225,18 +225,18 @@ public class Assembler
 
 	private int ParseWordOffset(string target, int address)
 	{
-		// Число трактуем как уже готовое смещение в командах.
+		// Число трактуем как уже готовое смещение в командах
 		int numericOffset;
 		if (int.TryParse(target, out numericOffset))
 			return numericOffset;
 
-		// Если это не число, ищем имя метки, сохранённое первым проходом.
+		// Если это не число, ищем имя метки, сохранённое первым проходом
 		string targetName = target.ToUpper();
 		for (int i = 0; i < labelCount; i++)
 		{
 			if (labelNames[i] == targetName)
 			{
-				// Адрес цели минус адрес следующей команды, затем переводим байты в команды.
+				// Адрес цели минус адрес следующей команды, затем переводим байты в команды
 				int distanceInBytes = labelAddresses[i] - (address + 4);
 				if (distanceInBytes % 4 != 0)
 					throw new FormatException($"Метка '{target}' не выровнена по границе команды.");
@@ -251,7 +251,7 @@ public class Assembler
 	{
 		string name = registerName.ToUpper();
 
-		// Регистр записывается только номером: R0, R1, ... R15.
+		// Регистр записывается только номером: R0, R1, ... R15
 		if (name.Length >= 2 && name[0] == 'R')
 		{
 			int registerNumber;

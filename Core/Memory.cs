@@ -1,6 +1,6 @@
 namespace misc64.Core;
 
-/// <summary>Раздельные области памяти команд и данных.</summary>
+/// <summary>Раздельные области памяти команд и данных</summary>
 public class Memory
 {
 	public byte[] Code = new byte[65_536];

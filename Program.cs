@@ -160,7 +160,7 @@ Console.WriteLine($"После HALT: R3 = {cpu.Registers[3]}, State = {cpu.State
 
 /* Первые тесты (todo: написать ассемблер)*/
 /*
-// Проверяем арифметику, логику, память и NOP.
+// Проверяем арифметику, логику, память и NOP
 Cpu cpu = new Cpu();
 
 cpu.Memory.CodeWriteIn(0, Encoder.EncodeI(Opcode.Ldi, 1, 0, 10)); // R1 = 10
@@ -177,7 +177,7 @@ cpu.Memory.CodeWriteIn(40, Encoder.EncodeR(Opcode.Not, 10, 1));   // R10 = ~10
 cpu.Memory.CodeWriteIn(44, Encoder.EncodeR(Opcode.Shl, 11, 1, 2)); // R11 = 80
 cpu.Memory.CodeWriteIn(48, Encoder.EncodeR(Opcode.Shr, 12, 1, 2)); // R12 = 1
 
-// Записываем R6 в Data[100], затем читаем обратно в R13.
+// Записываем R6 в Data[100], затем читаем обратно в R13
 cpu.Memory.CodeWriteIn(52, Encoder.EncodeI(Opcode.Ldi, 14, 0, 100)); // R14 = адрес 100
 cpu.Memory.CodeWriteIn(56, Encoder.EncodeI(Opcode.Store, 6, 14, 0)); // Data[100] = R6
 cpu.Memory.CodeWriteIn(60, Encoder.EncodeI(Opcode.Load, 13, 14, 0)); // R13 = Data[100]
@@ -201,8 +201,8 @@ Check("SHR", cpu.Registers[12], 1);
 Check("STORE + LOAD", cpu.Registers[13], 30);
 Check("HALT", (ulong)cpu.State, (ulong)VmState.Halted);
 
-// Проверяем JE, JNE, JLT, JGT и JMP.
-// У каждого перехода смещение 1 пропускает одну команду.
+// Проверяем JE, JNE, JLT, JGT и JMP
+// У каждого перехода смещение 1 пропускает одну команду
 Cpu branchCpu = new Cpu();
 
 branchCpu.Memory.CodeWriteIn(0, Encoder.EncodeI(Opcode.Ldi, 1, 0, 5));  // R1 = 5
@@ -234,8 +234,8 @@ while (branchCpu.State == VmState.Running)
 Check("Условные переходы и JMP пропустили команды", branchCpu.Registers[3], 0);
 Check("Переходы дошли до HALT", (ulong)branchCpu.State, (ulong)VmState.Halted);
 
-// Проверяем CALL и RET.
-// CALL из адреса 4 переходит на 16; RET возвращает на адрес 8.
+// Проверяем CALL и RET
+// CALL из адреса 4 переходит на 16; RET возвращает на адрес 8
 Cpu callCpu = new Cpu();
 
 callCpu.Memory.CodeWriteIn(0, Encoder.EncodeI(Opcode.Ldi, 1, 0, 7));    // R1 = 7
@@ -253,7 +253,7 @@ while (callCpu.State == VmState.Running)
 Check("CALL / RET", callCpu.Registers[2], 14);
 Check("CALL / RET дошли до HALT", (ulong)callCpu.State, (ulong)VmState.Halted);
 
-// Проверяем HCF отдельно, потому что он должен вызвать CpuException.
+// Проверяем HCF отдельно, потому что он должен вызвать CpuException
 Cpu hcfCpu = new Cpu();
 hcfCpu.Memory.CodeWriteIn(0, Encoder.EncodeSimple(Opcode.Hcf));
 
@@ -327,7 +327,7 @@ Check("CALL / RET дошли до HALT",
 	(ulong)callCpu.State,
 	(ulong)VmState.Halted);
 
-// HCF проверяем отдельно: эта команда должна выбросить CpuException.
+// HCF проверяем отдельно: эта команда должна выбросить CpuException
 Cpu hcfCpu = LoadProgram(@"..\..\..\tests\hcf.asm");
 
 try
@@ -346,7 +346,7 @@ catch (CpuException error)
 		(ulong)CpuError.HaltAndCatchFire);
 }
 
-// Проверяем, что ассемблер сообщает об ошибках в исходном тексте.
+// Проверяем, что ассемблер сообщает об ошибках в исходном тексте
 CheckFormatError("Неизвестная команда", @"..\..\..\tests\unknown-command.asm");
 CheckFormatError("Неверное количество аргументов", @"..\..\..\tests\wrong-arguments.asm");
 CheckFormatError("Неизвестная метка", @"..\..\..\tests\unknown-label.asm");
