@@ -5,7 +5,12 @@
 Из папки проекта:
 
 ```powershell
-dotnet run
+dotnet run -- --run C:\Desktop\misc64.demo\tests\ops.asm
+
+dotnet run -- --watch registers
+dotnet run -- --watch code
+dotnet run -- --watch data
+dotnet run -- --watch history
 ```
 
 Собрать без запуска:
