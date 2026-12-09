@@ -39,13 +39,17 @@ public class Assembler
 				continue;
 
 			if (line.EndsWith(":"))
-			{
+			{	
 				if (labelCount >= labelNames.Length)
-					throw new FormatException("В программе слишком много меток (максимум 100).");
+					throw new FormatException($"В программе слишком много меток (максимум 100). (Меток: {labelCount})");
 
 				string labelName = line.Substring(0, line.Length - 1).Trim();				// Убираем двоеточие с конца имени
 				if (labelName == "")
-					throw new FormatException("Имя метки не может быть пустым.");
+					throw new FormatException($"Имя метки не может быть пустым. (Строка: {i + 1})");
+
+				for (int j = 0; j < labelCount; j++)
+					if (labelNames[j] == labelName.ToUpper())
+						throw new FormatException($"Метка '{labelName}' уже объявлена. (Строка: {i + 1})");
 
 				labelNames[labelCount] = labelName.ToUpper();
 				labelAddresses[labelCount] = address;
@@ -82,7 +86,19 @@ public class Assembler
 			for (int j = 1; j < parts.Length; j++)
 				args[j - 1] = parts[j];
 
-			machineCode[commandIndex] = EncodeInstruction(op, args, address);
+			try
+			{
+				machineCode[commandIndex] = EncodeInstruction(op, args, address);
+			}
+			catch (FormatException ex)
+			{
+				throw new FormatException($"Не удалось закодировать команду '{line}' (строка {i + 1}): {ex.Message}");
+			}
+			catch (ArgumentOutOfRangeException)
+			{
+				throw new FormatException($"Значение в команде '{line}' вне допустимого диапазона (строка {i + 1}).");
+			}
+
 			commandIndex++;
 			address += 4;
 		}

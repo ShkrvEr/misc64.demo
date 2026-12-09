@@ -1,21 +1,31 @@
 using misc64.Core;
 
-// Отдельное окно только читает снимок
-if (args.Length >= 2 && args[0] == "--watch")
+try
 {
-	WatchPanel(args[1].ToLower());
-	return;
-}
+	// Отдельное окно только читает снимок
+	if (args.Length >= 2 && args[0] == "--watch")
+	{
+		WatchPanel(args[1].ToLower());
+		return;
+	}
 
-// Это окно выполняет программу по шагам
-if (args.Length >= 2 && args[0] == "--run")
+	// Это окно выполняет программу по шагам
+	if (args.Length >= 2 && args[0] == "--run")
+	{
+		RunVm(args[1]);
+		return;
+	}
+
+	// Если аргументов нет, запускаем проверки CPU и ассемблера
+	RunChecks();
+}
+catch (Exception ex) when (ex is FormatException or ArgumentOutOfRangeException or FileNotFoundException)
 {
-	RunVm(args[1]);
-	return;
+	Console.ForegroundColor = ConsoleColor.Red;
+	Console.Error.WriteLine($"Ошибка: {ex.Message}");
+	Console.ResetColor();
+	Environment.Exit(1);
 }
-
-// Если аргументов нет, запускаем проверки CPU и ассемблера
-RunChecks();
 
 static void RunVm(string sourceFile)
 {
@@ -199,11 +209,56 @@ static void RunChecks()
 		Check("HCF перевёл CPU в Panic", (ulong)hcfCpu.State, (ulong)VmState.Panic);
 		Check("HCF вернул нужную ошибку", (ulong)error.Kind, (ulong)CpuError.HaltAndCatchFire);
 	}
+	
+	try
+	{
+		new misc64.Assembler.Assembler().AssembleFile(TestFile("duplicate-label.asm"));
+		throw new Exception("Ассемблер должен был отклонить повторную метку");
+	}
+	catch (FormatException error)
+	{
+		Console.WriteLine($"PASS: Дубликат метки отклонён: {error.Message}");
+	}
 
-	CheckFormatError("Неизвестная команда", "unknown-command.asm");
-	CheckFormatError("Неверное количество аргументов", "wrong-arguments.asm");
-	CheckFormatError("Неизвестная метка", "unknown-label.asm");
-	CheckRangeError("Immediate вне диапазона", "immediate-out-of-range.asm");
+	try
+	{
+		new misc64.Assembler.Assembler().AssembleFile(TestFile("unknown-command.asm"));
+		throw new Exception("Ассемблер должен был отклонить неизвестную команду");
+	}
+	catch (FormatException error)
+	{
+		Console.WriteLine($"PASS: Неизвестная команда отклонена: {error.Message}");
+	}
+
+	try
+	{
+		new misc64.Assembler.Assembler().AssembleFile(TestFile("immediate-out-of-range.asm"));
+		throw new Exception("Ассемблер должен был отклонить значение Immediate вне диапазона");
+	}
+	catch (FormatException error)
+	{
+		Console.WriteLine($"PASS: Значение Immediate вне диапазона отклонено: {error.Message}");
+	}
+
+	try
+	{
+		new misc64.Assembler.Assembler().AssembleFile(TestFile("wrong-arguments.asm"));
+		throw new Exception("Ассемблер должен был отклонить неверное количество аргументов");
+	}
+	catch (FormatException error)
+	{
+		Console.WriteLine($"PASS: Неверное количество аргументов отклонено: {error.Message}");
+	}
+
+	try
+	{
+		new misc64.Assembler.Assembler().AssembleFile(TestFile("unknown-label.asm"));
+		throw new Exception("Ассемблер должен был отклонить неизвестную метку");
+	}
+	catch (FormatException error)
+	{
+		Console.WriteLine($"PASS: Неизвестная метка отклонена: {error.Message}");
+	}
 	Console.WriteLine("Все проверки завершены");
 }
 
@@ -229,34 +284,6 @@ static Cpu LoadProgram(string fileName, out uint[] machineCode)
 	for (int i = 0; i < machineCode.Length; i++)
 		cpu.Memory.CodeWriteIn(i * 4, machineCode[i]);
 	return cpu;
-}
-
-static void CheckFormatError(string name, string fileName)
-{
-	try
-	{
-		misc64.Assembler.Assembler assembler = new misc64.Assembler.Assembler();
-		assembler.AssembleFile(TestFile(fileName));
-		throw new Exception($"{name}: ожидалась ошибка формата");
-	}
-	catch (FormatException)
-	{
-		Console.WriteLine($"PASS: {name}");
-	}
-}
-
-static void CheckRangeError(string name, string fileName)
-{
-	try
-	{
-		misc64.Assembler.Assembler assembler = new misc64.Assembler.Assembler();
-		assembler.AssembleFile(TestFile(fileName));
-		throw new Exception($"{name}: ожидалась ошибка диапазона");
-	}
-	catch (ArgumentOutOfRangeException)
-	{
-		Console.WriteLine($"PASS: {name}");
-	}
 }
 
 static void Check(string name, ulong actual, ulong expected)
