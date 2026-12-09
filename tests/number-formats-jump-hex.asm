@@ -1,0 +1,4 @@
+JMP 0x1
+LDI R1, 77
+LDI R1, 1
+HALT

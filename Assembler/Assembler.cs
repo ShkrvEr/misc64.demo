@@ -19,8 +19,8 @@ public class Assembler
 		FirstRun(lines);
 
 		// Временный вывод таблицы меток оставлен для проверки первого прохода
-		for (int i = 0; i < labelCount; i++)
-			Console.WriteLine($"{labelNames[i]} = {labelAddresses[i]}");
+		/*for (int i = 0; i < labelCount; i++)
+			Console.WriteLine($"{labelNames[i]} = {labelAddresses[i]}");*/
 
 		// Во втором проходе кодируем команды и теперь уже можем находить метки
 		return SecondRun(lines);
@@ -41,7 +41,7 @@ public class Assembler
 			if (line.EndsWith(":"))
 			{	
 				if (labelCount >= labelNames.Length)
-					throw new FormatException($"В программе слишком много меток (максимум 100). (Меток: {labelCount})");
+					throw new FormatException($"В программе слишком много меток (максимум 100). (Меток: {labelCount}). (Строка: {i + 1})");
 
 				string labelName = line.Substring(0, line.Length - 1).Trim();				// Убираем двоеточие с конца имени
 				if (labelName == "")
@@ -201,7 +201,7 @@ public class Assembler
 				throw new FormatException("Формат LDI: LDI регистр, число (например, LDI R1, 5).");
 
 			int rd = ParseRegister(args[0]);
-			int immediate = int.Parse(args[1]);
+			int immediate = ParseNumber(args[1]);
 			return Encoder.EncodeI(opcode, rd, rs1: 0, immediate);
 		}
 
@@ -212,7 +212,7 @@ public class Assembler
 
 			int register = ParseRegister(args[0]);
 			int baseRegister = ParseRegister(args[1]);
-			int offset = int.Parse(args[2]);
+			int offset = ParseNumber(args[2]);
 			return Encoder.EncodeI(opcode, register, baseRegister, offset);
 		}
 
@@ -239,28 +239,69 @@ public class Assembler
 		return Encoder.EncodeJ(opcode, wordOffset);
 	}
 
+	private int ParseNumber(string text)
+	{
+		bool negative = false;
+
+		if (text.StartsWith("-"))
+		{
+			negative = true;
+			text = text.Substring(1);
+		}
+
+		int number;
+
+		try
+		{
+		if (text.StartsWith("0x", StringComparison.OrdinalIgnoreCase) && text.Length > 2)
+			number = Convert.ToInt32(text.Substring(2), 16);
+		else if (text.StartsWith("0b", StringComparison.OrdinalIgnoreCase) && text.Length > 2)
+			number = Convert.ToInt32(text.Substring(2), 2);
+		else if (!int.TryParse(text, out number))
+			throw new FormatException($"'{text}' не является числом (NaN).");
+		}
+		catch (OverflowException)
+		{
+			throw new FormatException($"'{text}' слишком большое число (OverflowException).");
+		}
+
+		if (negative)
+			number = -number;
+
+		return number;
+	}
+
 	private int ParseWordOffset(string target, int address)
 	{
 		// Число трактуем как уже готовое смещение в командах
-		int numericOffset;
-		if (int.TryParse(target, out numericOffset))
-			return numericOffset;
-
-		// Если это не число, ищем имя метки, сохранённое первым проходом
-		string targetName = target.ToUpper();
-		for (int i = 0; i < labelCount; i++)
+		try
 		{
-			if (labelNames[i] == targetName)
-			{
-				// Адрес цели минус адрес следующей команды, затем переводим байты в команды
-				int distanceInBytes = labelAddresses[i] - (address + 4);
-				if (distanceInBytes % 4 != 0)
-					throw new FormatException($"Метка '{target}' не выровнена по границе команды.");
-				return distanceInBytes / 4;
-			}
+			int numericOffset = ParseNumber(target);
+			return numericOffset;
 		}
+		catch (FormatException)
+		{
+			// Точно не число?
+			if (target.StartsWith("-") || target.StartsWith("+") || target.StartsWith("0x") || target.StartsWith("0b") || char.IsDigit(target[0]))
+				throw new FormatException($"Слишком большое число");
 
-		throw new FormatException($"Неизвестная метка '{target}'.");
+			// Число не получилось разобрать — пробуем найти метку
+			// Если это не число, ищем имя метки, сохранённое первым проходом
+			string targetName = target.ToUpper();
+			for (int i = 0; i < labelCount; i++)
+			{
+				if (labelNames[i] == targetName)
+				{
+					// Адрес цели минус адрес следующей команды, затем переводим байты в команды
+					int distanceInBytes = labelAddresses[i] - (address + 4);
+					if (distanceInBytes % 4 != 0)
+						throw new FormatException($"Метка '{target}' не выровнена по границе команды.");
+					return distanceInBytes / 4;
+				}
+			}
+
+			throw new FormatException($"Неизвестная метка '{target}'.");
+		}
 	}
 
 	private int ParseRegister(string registerName)

@@ -1,0 +1,2 @@
+LDI R1, 0x2A
+HALT

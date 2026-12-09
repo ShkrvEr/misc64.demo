@@ -1,5 +1,7 @@
 using misc64.Core;
 
+int testPassCounter = 0;
+
 try
 {
 	// Отдельное окно только читает снимок
@@ -173,7 +175,7 @@ static string FormatInstruction(DecodedInstruction instruction)
 	}
 }
 
-static void RunChecks()
+void RunChecks()
 {
 	Cpu opsCpu = RunProgram(TestFile("ops.asm"));
 	Check("MOV", opsCpu.Registers[3], 10);
@@ -208,6 +210,7 @@ static void RunChecks()
 	{
 		Check("HCF перевёл CPU в Panic", (ulong)hcfCpu.State, (ulong)VmState.Panic);
 		Check("HCF вернул нужную ошибку", (ulong)error.Kind, (ulong)CpuError.HaltAndCatchFire);
+		testPassCounter++;
 	}
 	
 	try
@@ -218,6 +221,7 @@ static void RunChecks()
 	catch (FormatException error)
 	{
 		Console.WriteLine($"PASS: Дубликат метки отклонён: {error.Message}");
+		testPassCounter++;
 	}
 
 	try
@@ -228,6 +232,7 @@ static void RunChecks()
 	catch (FormatException error)
 	{
 		Console.WriteLine($"PASS: Неизвестная команда отклонена: {error.Message}");
+		testPassCounter++;
 	}
 
 	try
@@ -238,6 +243,7 @@ static void RunChecks()
 	catch (FormatException error)
 	{
 		Console.WriteLine($"PASS: Значение Immediate вне диапазона отклонено: {error.Message}");
+		testPassCounter++;
 	}
 
 	try
@@ -248,6 +254,7 @@ static void RunChecks()
 	catch (FormatException error)
 	{
 		Console.WriteLine($"PASS: Неверное количество аргументов отклонено: {error.Message}");
+		testPassCounter++;
 	}
 
 	try
@@ -258,8 +265,89 @@ static void RunChecks()
 	catch (FormatException error)
 	{
 		Console.WriteLine($"PASS: Неизвестная метка отклонена: {error.Message}");
+		testPassCounter++;
 	}
-	Console.WriteLine("Все проверки завершены");
+
+	try
+	{
+		new misc64.Assembler.Assembler().AssembleFile(TestFile("jump-number-overflow.asm"));
+		throw new Exception("Ассемблер должен был отклонить слишком большое смещение");
+	}
+	catch (FormatException error)
+	{
+		if (!error.Message.Contains("Слишком большое число"))
+			throw new Exception($"Получена не та ошибка: {error.Message}");
+
+		Console.WriteLine($"PASS: Переполнение смещения отклонено как число: {error.Message}");
+		testPassCounter++;
+	}
+
+	CheckNumberProgram("number-formats.asm", 42);
+	CheckNumberProgram("number-formats-negative.asm", unchecked((ulong)-3L));
+	CheckNumberProgram("number-formats-hex.asm", 42);
+	CheckNumberProgram("number-formats-binary.asm", 42);
+	CheckNumberProgram("number-formats-jump-hex.asm", 1);
+	CheckAssemblySuccess("immediate-min.asm");
+	CheckAssemblySuccess("immediate-max.asm");
+	CheckAssemblySuccess("branch-min.asm");
+	CheckAssemblySuccess("branch-max.asm");
+	CheckAssemblySuccess("jump-min.asm");
+	CheckAssemblySuccess("jump-max.asm");
+	Cpu labelLayoutCpu = RunProgram(TestFile("labels-comments-blank-lines.asm"));
+	Check("Пустые строки и комментарии не сдвигают метку", labelLayoutCpu.Registers[1], 1);
+
+	CheckAssemblyError("number-empty-hex.asm", "Пустое hex число");
+	CheckAssemblyError("number-overflow.asm", "Слишком большое число");
+	CheckAssemblyError("immediate-below-min.asm", "LDI ниже нижней границы");
+	CheckAssemblyError("immediate-above-max.asm", "LDI выше верхней границы");
+	CheckAssemblyError("branch-below-min.asm", "B-смещение ниже нижней границы");
+	CheckAssemblyError("branch-above-max.asm", "B-смещение выше верхней границы");
+	CheckAssemblyError("jump-below-min.asm", "J-смещение ниже нижней границы");
+	CheckAssemblyError("jump-above-max.asm", "J-смещение выше верхней границы");
+	CheckAssemblyError("invalid-register.asm", "Регистр за пределами R0-R15");
+	CheckAssemblyError("simple-has-operand.asm", "Лишний операнд у HALT");
+	CheckAssemblyError("unknown-binary.asm", "Неизвестный символ в двоичном числе");
+	CheckTooManyLabels();
+	Console.WriteLine("Все проверки завершены. Всего проверок: " + testPassCounter);
+}
+
+void CheckAssemblySuccess(string fileName)
+{
+	new misc64.Assembler.Assembler().AssembleFile(TestFile(fileName));
+	Console.WriteLine($"PASS: Ассемблер принял {fileName}");
+}
+
+void CheckTooManyLabels()
+{
+	string fileName = Path.Combine(Path.GetTempPath(), "misc64-too-many-labels.asm");
+	string[] lines = new string[101];
+	for (int i = 0; i < lines.Length; i++)
+		lines[i] = $"LABEL{i}:";
+	File.WriteAllLines(fileName, lines);
+
+	CheckAssemblyError(fileName, "Превышен лимит меток");
+	testPassCounter++;
+	File.Delete(fileName);
+}
+
+void CheckNumberProgram(string fileName, ulong expected)
+{
+	Cpu cpu = RunProgram(TestFile(fileName));
+	Check(fileName, cpu.Registers[1], expected);
+}
+
+void CheckAssemblyError(string fileName, string checkName)
+{
+	try
+	{
+		new misc64.Assembler.Assembler().AssembleFile(TestFile(fileName));
+		throw new Exception($"Ассемблер должен был отклонить {checkName}");
+	}
+	catch (FormatException error)
+	{
+		Console.WriteLine($"PASS: {checkName} отклонено: {error.Message}");
+		testPassCounter++;
+	}
 }
 
 static string TestFile(string fileName)
@@ -286,9 +374,10 @@ static Cpu LoadProgram(string fileName, out uint[] machineCode)
 	return cpu;
 }
 
-static void Check(string name, ulong actual, ulong expected)
+void Check(string name, ulong actual, ulong expected)
 {
 	if (actual != expected)
 		throw new Exception($"{name}: ожидалось {expected}, получено {actual}");
 	Console.WriteLine($"PASS: {name} = {actual}");
+	testPassCounter++;
 }
