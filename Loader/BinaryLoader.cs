@@ -100,12 +100,16 @@ public class BinaryLoader
 		byte[] data = new byte[0];
 		if (includeCode)
 		{
+			if (codeLength <= 0)
+				throw new ArgumentOutOfRangeException(nameof(codeLength), "Длина Code должна быть больше нуля.");
 			CheckRange(memory.Code.Length, 0, codeLength, "Code");
 			code = new byte[codeLength];
 			Array.Copy(memory.Code, 0, code, 0, codeLength);
 		}
 		if (includeData)
 		{
+			if (dataLength <= 0)
+				throw new ArgumentOutOfRangeException(nameof(dataLength), "Длина Data должна быть больше нуля.");
 			CheckRange(memory.Data.Length, dataAddress, dataLength, "Data");
 			data = new byte[dataLength];
 			Array.Copy(memory.Data, dataAddress, data, 0, dataLength);

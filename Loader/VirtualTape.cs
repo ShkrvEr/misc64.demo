@@ -39,12 +39,21 @@ public class VirtualTape
 		position = 0;
 	}
 
+	/// <summary>Текущая позиция и состояние ленты для интерфейса и диагностики.</summary>
+	public string Status => records.Count == 0 ? "Пустая лента" :
+		position == 0 ? $"Начало (0/{records.Count})" :
+		position >= records.Count ? $"Конец ({position}/{records.Count})" :
+		$"Запись {position + 1}/{records.Count}";
+
+	public int RecordCount => records.Count;
+	public int Position => position;
+
 	public byte[] ReadRecord()
 	{
 		if (position < 0 || position >= records.Count)
 			throw new EndOfStreamException("Нет записи в текущем положении ленты.");
 
-		return records[position];
+		return records[position].ToArray();
 	}
 
 	public void WriteRecord(byte[] data)
@@ -52,12 +61,22 @@ public class VirtualTape
 		if (position < 0 || position > records.Count)
 			throw new IOException("Нельзя записать запись за концом ленты.");
 
-		// Запись затирает старое содержимое с текущей позиции до конца ленты
-		while (records.Count > position)
-			records.RemoveAt(records.Count - 1);
-
-		records.Add(data);
-		SaveFile();
+		List<byte[]> previousRecords = records.ToList();
+		int previousPosition = position;
+		try
+		{
+			// Запись затирает старое содержимое с текущей позиции до конца ленты
+			while (records.Count > position)
+				records.RemoveAt(records.Count - 1);
+			records.Add(data.ToArray());
+			SaveFile();
+		}
+		catch
+		{
+			records = previousRecords;
+			position = previousPosition;
+			throw;
+		}
 	}
 
 	public void NextRecord()
@@ -69,19 +88,29 @@ public class VirtualTape
 
 	private void SaveFile()
 	{
-		using (BinaryWriter writer = new BinaryWriter(File.Create(path)))
+		string temporaryPath = path + ".tmp";
+		try
 		{
-			// В начале файла лежат подпись, версия и количество записей
-			writer.Write(System.Text.Encoding.ASCII.GetBytes(Signature));
-			writer.Write((ushort)Version);
-			writer.Write((uint)records.Count);
-
-			// Каждая запись начинается с её длины, за которой идут её байты
-			for (int i = 0; i < records.Count; i++)
+			using (BinaryWriter writer = new BinaryWriter(File.Create(temporaryPath)))
 			{
-				writer.Write((uint)records[i].Length);
-				writer.Write(records[i]);
+				// В начале файла лежат подпись, версия и количество записей
+				writer.Write(System.Text.Encoding.ASCII.GetBytes(Signature));
+				writer.Write((ushort)Version);
+				writer.Write((uint)records.Count);
+
+				// Каждая запись начинается с её длины, за которой идут её байты
+				for (int i = 0; i < records.Count; i++)
+				{
+					writer.Write((uint)records[i].Length);
+					writer.Write(records[i]);
+				}
 			}
+			File.Move(temporaryPath, path, true);
+		}
+		catch
+		{
+			if (File.Exists(temporaryPath)) File.Delete(temporaryPath);
+			throw;
 		}
 	}
 

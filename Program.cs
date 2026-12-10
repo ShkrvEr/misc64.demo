@@ -1,4 +1,5 @@
 using misc64.Core;
+using misc64.Loader;
 
 int testPassCounter = 0;
 
@@ -17,11 +18,24 @@ try
 		RunVm(args[1]);
 		return;
 	}
+	if ((args.Length == 3 || args.Length == 5) && args[0] == "--tape-pack")
+	{
+		PackTape(args[1], args[2], args.Length == 5 ? args[3] : null,
+			args.Length == 5 ? int.Parse(args[4]) : 0);
+		return;
+	}
+	if ((args.Length == 2 || args.Length == 5) && args[0] == "--tape-run")
+	{
+		RunTapeVm(args[1], args.Length == 5 ? args[2] : null,
+			args.Length == 5 ? int.Parse(args[3]) : 0,
+			args.Length == 5 ? int.Parse(args[4]) : 0);
+		return;
+	}
 
 	// Если аргументов нет, запускаем проверки CPU и ассемблера
 	RunChecks();
 }
-catch (Exception ex) when (ex is FormatException or ArgumentOutOfRangeException or FileNotFoundException)
+catch (Exception ex) when (ex is FormatException or ArgumentException or IOException)
 {
 	Console.ForegroundColor = ConsoleColor.Red;
 	Console.Error.WriteLine($"Ошибка: {ex.Message}");
@@ -32,6 +46,31 @@ catch (Exception ex) when (ex is FormatException or ArgumentOutOfRangeException 
 static void RunVm(string sourceFile)
 {
 	Cpu cpu = LoadProgram(Path.GetFullPath(sourceFile), out uint[] program);
+	RunInteractive(cpu, program, null);
+}
+
+static void RunTapeVm(string tapePath, string? exportPath, int dataAddress, int dataLength)
+{
+	Cpu cpu = new Cpu();
+	cpu.Init();
+	VirtualTape tape = VirtualTape.OpenOrCreate(tapePath);
+	ImageLoadResult result = new BinaryLoader().LoadFromTape(tape, cpu.Memory);
+	cpu.PC = result.EntryPoint;
+	uint[] program = new uint[result.CodeLength / 4];
+	for (int i = 0; i < program.Length; i++)
+		program[i] = cpu.Memory.CodeReadOut(i * 4);
+	Console.WriteLine($"Загружено с ленты: {tape.Status}; Code={result.CodeLength}, Data={result.DataLength}, EntryPoint={result.EntryPoint}");
+	RunInteractive(cpu, program, exportPath == null ? null : () =>
+	{
+		VirtualTape output = VirtualTape.OpenOrCreate(exportPath);
+		new BinaryLoader().ExportToTape(cpu.Memory, output, true, result.CodeLength,
+			dataLength > 0, dataAddress, dataLength, result.EntryPoint);
+		Console.WriteLine($"Сохранено на ленту {exportPath}: Code={result.CodeLength}, Data={dataLength}; {output.Status}");
+	});
+}
+
+static void RunInteractive(Cpu cpu, uint[] program, Action? afterRun)
+{
 	string snapshotPath = Path.Combine(AppContext.BaseDirectory, "vm-snapshot.txt");
 	string[] history = new string[8];
 	int historyCount = 0;
@@ -63,6 +102,23 @@ static void RunVm(string sourceFile)
 
 	WriteSnapshot(cpu, program, history, historyCount, lastError, snapshotPath);
 	Console.WriteLine($"VM остановлена: {cpu.State}, PC = 0x{cpu.PC:X4}");
+	if (cpu.State == VmState.Halted)
+		afterRun?.Invoke();
+}
+
+static void PackTape(string sourcePath, string tapePath, string? dataFile, int dataAddress)
+{
+	uint[] words = new misc64.Assembler.Assembler().AssembleFile(Path.GetFullPath(sourcePath));
+	byte[] code = new byte[words.Length * 4];
+	for (int i = 0; i < words.Length; i++)
+		for (int b = 0; b < 4; b++)
+			code[i * 4 + b] = (byte)(words[i] >> (8 * b));
+	byte[] data = dataFile == null ? Array.Empty<byte>() : File.ReadAllBytes(Path.GetFullPath(dataFile));
+	byte[] image = BinaryLoader.CreateImage(code, 0, dataAddress, data);
+	VirtualTape tape = VirtualTape.OpenOrCreate(tapePath);
+	tape.Rewind();
+	tape.WriteRecord(image);
+	Console.WriteLine($"Образ записан: {tapePath}, Code={code.Length} байт, Data={data.Length} байт по адресу {dataAddress}; {tape.Status}");
 }
 
 static void WriteSnapshot(Cpu cpu, uint[] program, string[] history, int historyCount, string lastError, string snapshotPath)
@@ -308,7 +364,110 @@ void RunChecks()
 	CheckAssemblyError("simple-has-operand.asm", "Лишний операнд у HALT");
 	CheckAssemblyError("unknown-binary.asm", "Неизвестный символ в двоичном числе");
 	CheckTooManyLabels();
+	RunTapeChecks();
 	Console.WriteLine("Все проверки завершены. Всего проверок: " + testPassCounter);
+}
+
+void RunTapeChecks()
+{
+	string root = Path.Combine(Path.GetTempPath(), "misc64-tape-check-" + Guid.NewGuid().ToString("N"));
+	Directory.CreateDirectory(root);
+	try
+	{
+		string tapePath = Path.Combine(root, "demo.m64t");
+		uint[] words =
+		{
+			Encoder.EncodeI(Opcode.Ldi, 4, 0, 100),
+			Encoder.EncodeI(Opcode.Load, 5, 4, 0),
+			Encoder.EncodeI(Opcode.Ldi, 1, 0, 100),
+			Encoder.EncodeI(Opcode.Ldi, 2, 0, 1234),
+			Encoder.EncodeI(Opcode.Store, 2, 1, 0),
+			Encoder.EncodeI(Opcode.Load, 3, 1, 0),
+			Encoder.EncodeSimple(Opcode.Halt)
+		};
+		byte[] code = WordsToBytes(words);
+		byte[] initialData = { 7, 0, 0, 0, 0, 0, 0, 0 };
+		byte[] image = BinaryLoader.CreateImage(code, 0, 100, initialData);
+		VirtualTape tape = VirtualTape.OpenOrCreate(tapePath);
+		tape.WriteRecord(image);
+		Check("Запись на ленту сохранила одну запись", (ulong)tape.RecordCount, 1);
+		tape.Rewind();
+		Check("Лента показывает первую запись", (ulong)tape.RecordCount, 1);
+		Cpu cpu = new Cpu();
+		cpu.Init();
+		ImageLoadResult loaded = new BinaryLoader().LoadFromTape(tape, cpu.Memory);
+		cpu.PC = loaded.EntryPoint;
+		Check("Начальные данные образа", cpu.Memory.DataReadOut(100), 7);
+		while (cpu.State == VmState.Running)
+			cpu.Step();
+		Check("Лента: загрузка и выполнение", cpu.Registers[3], 1234);
+		Check("Лента: чтение начальной Data", cpu.Registers[5], 7);
+		Check("Лента: рабочая Data после STORE", cpu.Memory.DataReadOut(100), 1234);
+		Check("Лента: программа дошла до HALT", (ulong)cpu.State, (ulong)VmState.Halted);
+
+		VirtualTape dumpTape = VirtualTape.OpenOrCreate(Path.Combine(root, "dump.m64t"));
+		new BinaryLoader().ExportToTape(cpu.Memory, dumpTape, true, loaded.CodeLength, true, 100, 8, loaded.EntryPoint);
+		Cpu restored = new Cpu();
+		restored.Init();
+		ImageLoadResult restoredImage = new BinaryLoader().LoadFromTape(dumpTape, restored.Memory);
+		restored.PC = restoredImage.EntryPoint;
+		Check("Повторная загрузка Code", (ulong)restored.Memory.CodeReadOut(20), (ulong)cpu.Memory.CodeReadOut(20));
+		Check("Повторная загрузка Data", restored.Memory.DataReadOut(100), cpu.Memory.DataReadOut(100));
+
+		Memory unchanged = new Memory();
+		unchanged.Code[0] = 0xA5;
+		try { new BinaryLoader().Load(new byte[8], unchanged); throw new Exception("Обрезанный M64P принят"); }
+		catch (InvalidDataException) { Check("Обрезанный M64P отклонён без изменения Code", unchanged.Code[0], 0xA5); }
+		try { new BinaryLoader().ExportToTape(cpu.Memory, dumpTape, false, 0, true, -1, 8); throw new Exception("Отрицательный диапазон выгрузки принят"); }
+		catch (InvalidDataException) { Check("Отрицательный диапазон Data отклонён", 1, 1); }
+		try { new BinaryLoader().ExportToTape(cpu.Memory, dumpTape, false, 0, true, 65_530, 8); throw new Exception("Диапазон за границей памяти принят"); }
+		catch (InvalidDataException) { Check("Диапазон Data за границей отклонён", 1, 1); }
+		try { new BinaryLoader().ExportToTape(cpu.Memory, dumpTape, true, 0, false, 0, 0); throw new Exception("Нулевая длина Code принята"); }
+		catch (ArgumentOutOfRangeException) { Check("Нулевая длина выгрузки Code отклонена", 1, 1); }
+		byte[] badLength = image.ToArray(); SetUInt32(badLength, 10, 65_540);
+		CheckInvalidImage(badLength, "Секция Code больше памяти отклонена");
+		byte[] badData = image.ToArray(); SetUInt32(badData, 14, 65_530); SetUInt32(badData, 18, 8);
+		CheckInvalidImage(badData, "Секция Data за границей отклонена");
+		byte[] badAlignment = image.ToArray(); SetUInt32(badAlignment, 6, 2);
+		CheckInvalidImage(badAlignment, "Невыровненный EntryPoint отклонён");
+		byte[] badEntry = image.ToArray(); SetUInt32(badEntry, 6, (uint)code.Length);
+		CheckInvalidImage(badEntry, "EntryPoint вне Code отклонён");
+		byte[] extraBytes = image.Concat(new byte[] { 0 }).ToArray();
+		CheckInvalidImage(extraBytes, "Лишние байты в M64P отклонены");
+		try { new BinaryLoader().LoadFromTape(VirtualTape.OpenOrCreate(Path.Combine(root, "empty.m64t")), new Memory()); throw new Exception("Пустая лента принята"); }
+		catch (EndOfStreamException) { Check("Пустая лента отклонена", 1, 1); }
+		string corruptTape = Path.Combine(root, "corrupt.m64t"); File.WriteAllBytes(corruptTape, new byte[] { 1, 2, 3 });
+		try { VirtualTape.OpenOrCreate(corruptTape); throw new Exception("Повреждённая лента принята"); }
+		catch (InvalidDataException) { Check("Повреждённый M64T отклонён", 1, 1); }
+		tape.Rewind();
+		tape.ReadRecord();
+		tape.NextRecord();
+		try { tape.NextRecord(); throw new Exception("Переход за концом ленты принят"); }
+		catch (EndOfStreamException) { Check("Переход за концом ленты отклонён", 1, 1); }
+	}
+	finally { Directory.Delete(root, true); }
+}
+
+void CheckInvalidImage(byte[] bytes, string name)
+{
+	Memory memory = new Memory();
+	memory.Code[0] = 0xA5;
+	try { new BinaryLoader().Load(bytes, memory); throw new Exception(name); }
+	catch (InvalidDataException) { Check(name + " без частичной загрузки", memory.Code[0], 0xA5); }
+}
+
+static void SetUInt32(byte[] bytes, int offset, uint value)
+{
+	for (int i = 0; i < 4; i++) bytes[offset + i] = (byte)(value >> (8 * i));
+}
+
+static byte[] WordsToBytes(uint[] words)
+{
+	byte[] bytes = new byte[words.Length * 4];
+	for (int i = 0; i < words.Length; i++)
+		for (int b = 0; b < 4; b++)
+			bytes[i * 4 + b] = (byte)(words[i] >> (8 * b));
+	return bytes;
 }
 
 void CheckAssemblySuccess(string fileName)
