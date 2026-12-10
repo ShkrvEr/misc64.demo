@@ -20,6 +20,7 @@ public class Memory
 	public void DataWriteIn(int address, ulong value)
 	{
 		CheckAddress(address, 8, "Data");
+		// Младший байт кладём по младшему адресу, поэтому число хранится little-endian
 		for (int i = 0; i < 8; i++)
 		{
 			byte currentByte = (byte)(value & 0xFF);
@@ -32,6 +33,7 @@ public class Memory
 	{
 		CheckAddress(address, 8, "Data");
 		ulong value = 0;
+		// Читаем те же 8 байт и собираем исходное число в том же little-endian порядке
 		for (int i = 0; i < 8; i++)
 		{
 			ulong currentByte = Data[address + i];
@@ -43,6 +45,7 @@ public class Memory
 	public void CodeWriteIn(int address, uint value)
 	{
 		CheckAddress(address, 4, "Code");
+		// Одна команда — это 4 байта, младший байт записывается первым
 		for (int i = 0; i < 4; i++)
 		{
 			byte currentByte = (byte)(value & 0xFF);
@@ -55,6 +58,7 @@ public class Memory
 	{
 		CheckAddress(address, 4, "Code");
 		uint value = 0;
+		// Собираем 4 байта команды обратно в 32-битное машинное слово
 		for (int i = 0; i < 4; i++)
 		{
 			uint currentByte = (uint)(Code[address + i] & 0xFF);

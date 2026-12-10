@@ -241,6 +241,7 @@ public class Assembler
 
 	private int ParseNumber(string text)
 	{
+		// Убираем минус перед разбором основания, а знак применяем после чтения числа
 		bool negative = false;
 
 		if (text.StartsWith("-"))
@@ -251,6 +252,7 @@ public class Assembler
 
 		int number;
 
+		// Сначала проверяем префикс числа, затем преобразуем его в int
 		try
 		{
 		if (text.StartsWith("0x", StringComparison.OrdinalIgnoreCase) && text.Length > 2)
@@ -273,7 +275,7 @@ public class Assembler
 
 	private int ParseWordOffset(string target, int address)
 	{
-		// Число трактуем как уже готовое смещение в командах
+		// Если аргумент похож на число, возвращаем его как готовое смещение в командах
 		try
 		{
 			int numericOffset = ParseNumber(target);
@@ -285,8 +287,7 @@ public class Assembler
 			if (target.StartsWith("-") || target.StartsWith("+") || target.StartsWith("0x") || target.StartsWith("0b") || char.IsDigit(target[0]))
 				throw new FormatException($"Слишком большое число");
 
-			// Число не получилось разобрать — пробуем найти метку
-			// Если это не число, ищем имя метки, сохранённое первым проходом
+			// Если аргумент не похож на числовую запись, ищем его среди меток первого прохода
 			string targetName = target.ToUpper();
 			for (int i = 0; i < labelCount; i++)
 			{
