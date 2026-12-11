@@ -1,10 +1,19 @@
 using misc64.Core;
 using misc64.Loader;
+using misc64.Io;
 
 int testPassCounter = 0;
 
 try
 {
+	// Шелл режим
+	if (args.Length >= 1 && args[0] == "--shell")
+	{
+		ConsoleIo consoleIo = new ConsoleIo();
+		consoleIo.Shell();
+		return;
+	}
+
 	// Отдельное окно только читает снимок
 	if (args.Length >= 2 && args[0] == "--watch")
 	{
