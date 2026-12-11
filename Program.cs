@@ -29,13 +29,13 @@ try
 	}
 	if ((args.Length == 3 || args.Length == 5) && args[0] == "--tape-pack")
 	{
-		PackTape(args[1], args[2], args.Length == 5 ? args[3] : null,
+		ConsoleIo.PackTape(args[1], args[2], args.Length == 5 ? args[3] : null,
 			args.Length == 5 ? int.Parse(args[4]) : 0);
 		return;
 	}
 	if ((args.Length == 2 || args.Length == 5) && args[0] == "--tape-run")
 	{
-		RunTapeVm(args[1], args.Length == 5 ? args[2] : null,
+		ConsoleIo.RunTapeVm(args[1], args.Length == 5 ? args[2] : null,
 			args.Length == 5 ? int.Parse(args[3]) : 0,
 			args.Length == 5 ? int.Parse(args[4]) : 0);
 		return;
@@ -55,114 +55,11 @@ catch (Exception ex) when (ex is FormatException or ArgumentException or IOExcep
 static void RunVm(string sourceFile)
 {
 	Cpu cpu = LoadProgram(Path.GetFullPath(sourceFile), out uint[] program);
-	RunInteractive(cpu, program, null);
+	ConsoleIo.RunInteractive(cpu, program, null);
 }
 
-static void RunTapeVm(string tapePath, string? exportPath, int dataAddress, int dataLength)
-{
-	Cpu cpu = new Cpu();
-	cpu.Init();
-	VirtualTape tape = VirtualTape.OpenOrCreate(tapePath);
-	ImageLoadResult result = new BinaryLoader().LoadFromTape(tape, cpu.Memory);
-	cpu.PC = result.EntryPoint;
-	uint[] program = new uint[result.CodeLength / 4];
-	for (int i = 0; i < program.Length; i++)
-		program[i] = cpu.Memory.CodeReadOut(i * 4);
-	Console.WriteLine($"Загружено с ленты: {tape.Status}; Code={result.CodeLength}, Data={result.DataLength}, EntryPoint={result.EntryPoint}");
-	RunInteractive(cpu, program, exportPath == null ? null : () =>
-	{
-		VirtualTape output = VirtualTape.OpenOrCreate(exportPath);
-		new BinaryLoader().ExportToTape(cpu.Memory, output, true, result.CodeLength,
-			dataLength > 0, dataAddress, dataLength, result.EntryPoint);
-		Console.WriteLine($"Сохранено на ленту {exportPath}: Code={result.CodeLength}, Data={dataLength}; {output.Status}");
-	});
-}
 
-static void RunInteractive(Cpu cpu, uint[] program, Action? afterRun)
-{
-	string snapshotPath = Path.Combine(AppContext.BaseDirectory, "vm-snapshot.txt");
-	string[] history = new string[8];
-	int historyCount = 0;
-	string lastError = "";
 
-	WriteSnapshot(cpu, program, history, historyCount, lastError, snapshotPath);
-	Console.WriteLine("VM запущена. В других окнах запусти режим --watch");
-
-	while (cpu.State == VmState.Running)
-	{
-		Console.WriteLine($"PC = 0x{cpu.PC:X4}. Enter — следующий шаг, Q — остановить");
-		if (Console.ReadKey(true).Key == ConsoleKey.Q)
-			break;
-
-		DecodedInstruction instruction = Decoder.Decode(cpu.Memory.CodeReadOut(cpu.PC));
-		AddHistory(history, ref historyCount, $"0x{cpu.PC:X4} {FormatInstruction(instruction)}");
-
-		try
-		{
-			cpu.Step();
-		}
-		catch (CpuException error)
-		{
-			lastError = error.Message;
-		}
-
-		WriteSnapshot(cpu, program, history, historyCount, lastError, snapshotPath);
-	}
-
-	WriteSnapshot(cpu, program, history, historyCount, lastError, snapshotPath);
-	Console.WriteLine($"VM остановлена: {cpu.State}, PC = 0x{cpu.PC:X4}");
-	if (cpu.State == VmState.Halted)
-		afterRun?.Invoke();
-}
-
-static void PackTape(string sourcePath, string tapePath, string? dataFile, int dataAddress)
-{
-	uint[] words = new misc64.Assembler.Assembler().AssembleFile(Path.GetFullPath(sourcePath));
-	byte[] code = new byte[words.Length * 4];
-	for (int i = 0; i < words.Length; i++)
-		for (int b = 0; b < 4; b++)
-			code[i * 4 + b] = (byte)(words[i] >> (8 * b));
-	byte[] data = dataFile == null ? Array.Empty<byte>() : File.ReadAllBytes(Path.GetFullPath(dataFile));
-	byte[] image = BinaryLoader.CreateImage(code, 0, dataAddress, data);
-	VirtualTape tape = VirtualTape.OpenOrCreate(tapePath);
-	tape.Rewind();
-	tape.WriteRecord(image);
-	Console.WriteLine($"Образ записан: {tapePath}, Code={code.Length} байт, Data={data.Length} байт по адресу {dataAddress}; {tape.Status}");
-}
-
-static void WriteSnapshot(Cpu cpu, uint[] program, string[] history, int historyCount, string lastError, string snapshotPath)
-{
-	string temporaryPath = snapshotPath + ".tmp";
-
-	using (StreamWriter writer = new StreamWriter(temporaryPath, false))
-	{
-		writer.WriteLine("[registers]");
-		writer.WriteLine($"State = {cpu.State}");
-		writer.WriteLine($"PC = 0x{cpu.PC:X4}");
-		for (int i = 0; i < cpu.Registers.Length; i++)
-			writer.WriteLine($"R{i} = 0x{cpu.Registers[i]:X16} ({cpu.Registers[i]})");
-
-		writer.WriteLine("[code]");
-		for (int i = 0; i < program.Length; i++)
-		{
-			DecodedInstruction instruction = Decoder.Decode(program[i]);
-			string marker = i * 4 == cpu.PC && cpu.State == VmState.Running ? ">" : " ";
-			writer.WriteLine($"{marker} 0x{i * 4:X4} 0x{program[i]:X8} {FormatInstruction(instruction)}");
-		}
-
-		writer.WriteLine("[data]");
-		for (int address = 0; address < 128; address += 8)
-			writer.WriteLine($"0x{address:X4} = 0x{cpu.Memory.DataReadOut(address):X16}");
-
-		writer.WriteLine("[history]");
-		for (int i = 0; i < historyCount; i++)
-			writer.WriteLine(history[i]);
-		writer.WriteLine("[error]");
-		writer.WriteLine(lastError);
-	}
-
-	File.Move(temporaryPath, snapshotPath, true);
-}
 
 static void WatchPanel(string panelName)
 {
@@ -204,41 +101,7 @@ static void WatchPanel(string panelName)
 	}
 }
 
-static void AddHistory(string[] history, ref int historyCount, string entry)
-{
-	if (historyCount == history.Length)
-	{
-		for (int i = 1; i < history.Length; i++)
-			history[i - 1] = history[i];
-		historyCount--;
-	}
-	history[historyCount] = entry;
-	historyCount++;
-}
 
-static string FormatInstruction(DecodedInstruction instruction)
-{
-	string op = instruction.Opcode.ToString().ToUpper();
-	switch (instruction.Format)
-	{
-		case InstructionFormat.Simple:
-			return op;
-		case InstructionFormat.R:
-			if (instruction.Opcode == Opcode.Mov || instruction.Opcode == Opcode.Not)
-				return $"{op} R{instruction.Rd}, R{instruction.Rs1}";
-			return $"{op} R{instruction.Rd}, R{instruction.Rs1}, R{instruction.Rs2}";
-		case InstructionFormat.I:
-			if (instruction.Opcode == Opcode.Ldi)
-				return $"LDI R{instruction.Rd}, {instruction.Immediate}";
-			return $"{op} R{instruction.Rd}, R{instruction.Rs1}, {instruction.Immediate}";
-		case InstructionFormat.B:
-			return $"{op} R{instruction.Rs1}, R{instruction.Rs2}, {instruction.Immediate}";
-		case InstructionFormat.J:
-			return $"{op} {instruction.Immediate}";
-		default:
-			return "unknown";
-	}
-}
 
 void RunChecks()
 {

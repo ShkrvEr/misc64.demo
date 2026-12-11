@@ -6,3 +6,5 @@ public static class Bsod
     public static void Show(string details) =>
         Console.WriteLine($"\n*** VM PANIC: HCF ***\n{details}\n");
 }
+
+// вдохновленно https://aem1k.com/fire/
