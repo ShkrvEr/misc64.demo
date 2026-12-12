@@ -1,4 +1,5 @@
 namespace misc64.Core;
+using misc64.Io;
 
 /// <summary>Состояние CPU и пошаговое выполнение команд виртуальной машины</summary>
 public sealed class Cpu

@@ -41,13 +41,20 @@ public sealed class ConsoleIo
 					run();
 					break;
 				case "tests":
-					//tests();
+					try
+					{
+						new VmChecks().RunChecks();
+					}
+					catch (Exception error)
+					{
+						Console.WriteLine($"Ошибка проверки: {error.Message}");
+					}
 					break;
 				case "interactive":
 					//interactive();
 					break;
 				case "clear":
-					//clear();
+					clear();
 					break;
 				case "exit":
 					return;
@@ -184,6 +191,17 @@ public sealed class ConsoleIo
 		RunTapeVm(tapePath, null, 0, 0);
 	}
 
+	public static Cpu LoadProgram(string fileName, out uint[] machineCode)
+	{
+		Cpu cpu = new Cpu();
+		cpu.Init();
+		misc64.Assembler.Assembler assembler = new misc64.Assembler.Assembler();
+		machineCode = assembler.AssembleFile(fileName);
+		for (int i = 0; i < machineCode.Length; i++)
+			cpu.Memory.CodeWriteIn(i * 4, machineCode[i]);
+		return cpu;
+	}
+
 	// Метод для запуска эмулятора с загруженным образом
 	public static void RunTapeVm(string tapePath, string? exportPath, int dataAddress, int dataLength)
 	{
@@ -313,5 +331,10 @@ public sealed class ConsoleIo
 			default:
 				return "unknown";
 		}
+	}
+
+	public void clear()
+	{
+		Console.Clear();
 	}
 }
