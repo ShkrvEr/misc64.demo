@@ -217,4 +217,3 @@ public sealed class Cpu
 		return (int)targetAddress;
 	}
 }
-
