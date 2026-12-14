@@ -1,9 +1,27 @@
 <# :
 @echo off
+setlocal
 chcp 65001 > nul
-powershell -NoProfile -ExecutionPolicy Bypass -Command "Invoke-Expression ([System.IO.File]::ReadAllText('%~f0', [System.Text.Encoding]::UTF8))"
-exit /b
+set "MISC64_SETUP_FILE=%~f0"
+set "MISC64_START_ASM="
+if /I "%~1"=="--interactive" set "MISC64_START_ASM=1"
+pushd "%~dp0" || exit /b 1
+powershell -NoProfile -ExecutionPolicy Bypass -Command "Invoke-Expression ([System.IO.File]::ReadAllText($env:MISC64_SETUP_FILE, [System.Text.Encoding]::UTF8))"
+set "MISC64_SETUP_RESULT=%ERRORLEVEL%"
+popd
+exit /b %MISC64_SETUP_RESULT%
 #>
+
+# Собираем один раз для всех окон
+dotnet build .\misc64.csproj
+if ($LASTEXITCODE -ne 0) {
+    exit $LASTEXITCODE
+}
+
+$mainCommand = "dotnet run --no-build -- --shell"
+if ($env:MISC64_START_ASM -eq "1") {
+    $mainCommand += " --interactive"
+}
 
 # позиционирование окон на экране
 # Подключаем функцию Windows API для перемещения окон
@@ -55,12 +73,8 @@ function Start-Window {
 
 # запуск всех окон
 
-Start-Window -Title "MAIN"  -Command "dotnet run -- --shell" -X $screenX -Y $screenY -Width $mainWidth -Height $totalHeight
-sleep 1
-Start-Window -Title "REGISTERS" -Command "dotnet run -- --watch registers" -X ($screenX + $mainWidth)             -Y $screenY -Width $subWidth -Height $subHeight
-sleep 1
-Start-Window -Title "CODE"      -Command "dotnet run -- --watch code"      -X ($screenX + $mainWidth + $subWidth) -Y $screenY -Width $subWidth -Height $subHeight
-sleep 1
-Start-Window -Title "DATA"      -Command "dotnet run -- --watch data"      -X ($screenX + $mainWidth)             -Y ($screenY + $subHeight) -Width $subWidth -Height $subHeight
-sleep 1
-Start-Window -Title "HISTORY"   -Command "dotnet run -- --watch history"   -X ($screenX + $mainWidth + $subWidth) -Y ($screenY + $subHeight) -Width $subWidth -Height $subHeight
+Start-Window -Title "MAIN"      -Command $mainCommand                               -X $screenX -Y $screenY -Width $mainWidth -Height $totalHeight
+Start-Window -Title "REGISTERS" -Command "dotnet run --no-build -- --watch registers" -X ($screenX + $mainWidth)             -Y $screenY -Width $subWidth -Height $subHeight
+Start-Window -Title "CODE"      -Command "dotnet run --no-build -- --watch code"      -X ($screenX + $mainWidth + $subWidth) -Y $screenY -Width $subWidth -Height $subHeight
+Start-Window -Title "DATA"      -Command "dotnet run --no-build -- --watch data"      -X ($screenX + $mainWidth)             -Y ($screenY + $subHeight) -Width $subWidth -Height $subHeight
+Start-Window -Title "HISTORY"   -Command "dotnet run --no-build -- --watch history"   -X ($screenX + $mainWidth + $subWidth) -Y ($screenY + $subHeight) -Width $subWidth -Height $subHeight

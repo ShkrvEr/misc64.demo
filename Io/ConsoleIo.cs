@@ -1,6 +1,7 @@
 namespace misc64.Io;
 using misc64.Core;
 using misc64.Loader;
+using misc64.Assembler;
 
 /// <summary>Обработка консольного I/O</summary>
 public sealed class ConsoleIo
@@ -8,9 +9,14 @@ public sealed class ConsoleIo
 	private string[] FilesAndPaths = new string[65_535];
 	private string? SelectedFile = null;
 
-	public void Shell()
+	public void Shell(bool startInAsm)
 	{
 		dir(false);
+		if (startInAsm)
+		{
+			asmInteractiveMode();
+		}
+
 		while (true)
 		{
 			Console.Write("M64> ");
@@ -51,7 +57,7 @@ public sealed class ConsoleIo
 					}
 					break;
 				case "interactive":
-					//interactive();
+					asmInteractiveMode();
 					break;
 				case "clear":
 					clear();
@@ -65,6 +71,70 @@ public sealed class ConsoleIo
 		}
 	}
 
+	public void asmInteractiveMode()
+	{
+		Console.WriteLine("Интерактивный режим эмулятора. Введите 'bye' для выхода.");
+		// Экземпляры CPU и Assembler
+		Cpu cpu = new Cpu();
+		misc64.Assembler.Assembler assembler = new misc64.Assembler.Assembler();
+		cpu.Init();
+		
+		string snapshotPath = Path.Combine(AppContext.BaseDirectory, "vm-snapshot.txt");
+		string[] history = new string[8];
+		int historyCount = 0;
+		// Список введённых инструкций
+		List<uint> program = new List<uint>();
+		// Начальная запись снимка (обнуление)
+		WriteSnapshot(cpu, Array.Empty<uint>(), history, historyCount, string.Empty, snapshotPath);
+		while (true)
+		{
+			Console.Write("ASM> ");
+			string? input = Console.ReadLine();
+			if (input == null || input.Trim().ToLowerInvariant() == "bye") return;
+			try
+			{
+				string[] lines = new string[] { input };
+				uint[] words = assembler.AssembleLines(lines);
+				int address = cpu.PC;
+
+				if (words.Length == 0) continue;
+
+				DecodedInstruction instruction = Decoder.Decode(words[0]);
+				if (instruction.Format == InstructionFormat.B ||
+					instruction.Format == InstructionFormat.J ||
+					instruction.Opcode == Opcode.Ret ||
+					instruction.Opcode == Opcode.Call ||
+					instruction.Opcode == Opcode.Halt ||
+					instruction.Opcode == Opcode.Hcf)
+				{
+					Console.WriteLine("В интерактивном режиме нельзя вводить инструкции формата B и J, а также команды Ret, Call, Halt, Hcf.");
+					continue;
+				}
+				else if (words.Length > 1)
+				{
+					Console.WriteLine("В интерактивном режиме можно вводить только одну инструкцию за раз.");
+					continue;
+				}
+				else 
+				{
+					cpu.Memory.CodeWriteIn(address, words[0]);
+					cpu.Step();
+					program.Add(words[0]);
+					AddHistory(history, ref historyCount, $"0x{address:X4} {FormatInstruction(instruction)}");
+					WriteSnapshot(cpu, program.ToArray(), history, historyCount, string.Empty, snapshotPath);
+				}
+			}
+			catch (CpuException error)
+			{
+				Console.WriteLine($"Ошибка CPU: {error.Message}");
+			}
+			catch (FormatException error)
+			{
+				Console.WriteLine($"Ошибка сборки: {error.Message}");
+			}
+		}
+	}
+
 	public void help()
 	{
 		Console.WriteLine("Доступные команды:");
@@ -73,7 +143,6 @@ public sealed class ConsoleIo
 		Console.WriteLine("\tselect <номер> - выбрать файл для загрузки");
 		Console.WriteLine("\tpack - упаковать выбранный файл в формат .m64t (.asm => .m64t)");
 		Console.WriteLine("\trun - запустить выбранный файл в эмуляторе (.asm / .m64t)");
-		Console.WriteLine("\tdebug - запустить выбранный файл в эмуляторе (.asm / .m64t)");
 		Console.WriteLine("\ttests - запустить встроенные тесты");
 		Console.WriteLine("\tinteractive - войти в интерактивный режим эмулятора");
 		Console.WriteLine("\tclear - очистить экран");
@@ -85,15 +154,16 @@ public sealed class ConsoleIo
 		Array.Clear(FilesAndPaths);
 		int count = 0;
 
-		if ((Directory.Exists("C:\\Desktop\\misc64.demo\\tests") == false) || (Directory.Exists("C:\\Desktop\\misc64.demo\\progs") == false))
+		if ((Directory.Exists(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "tests")) == false) 
+		 || (Directory.Exists(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "progs")) == false))
 		{
-			if (show) Directory.CreateDirectory("C:\\Desktop\\misc64.demo\\tests");
-			if (show) Directory.CreateDirectory("C:\\Desktop\\misc64.demo\\progs");
+			if (show) Directory.CreateDirectory(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "tests"));
+			if (show) Directory.CreateDirectory(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "progs"));
 			return;
 		}
 
 		if (show) Console.WriteLine("Список файлов в tests\\:");
-		string[] files = Directory.GetFiles("C:\\Desktop\\misc64.demo\\tests");
+		string[] files = Directory.GetFiles(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "tests"));
 		foreach (string file in files)
 		{
 			count++;
@@ -103,7 +173,7 @@ public sealed class ConsoleIo
 		}
 
 		if (show) Console.WriteLine("\nСписок файлов в progs\\:");
-		files = Directory.GetFiles("C:\\Desktop\\misc64.demo\\progs");
+		files = Directory.GetFiles(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "progs"));
 		foreach (string file in files)
 		{
 			count++;

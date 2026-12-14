@@ -8,7 +8,8 @@ try
 	if (args.Length >= 1 && args[0] == "--shell")
 	{
 		ConsoleIo consoleIo = new ConsoleIo();
-		consoleIo.Shell();
+		bool startInAsm = args.Length >= 2 && args[1] == "--interactive";
+		consoleIo.Shell(startInAsm);
 		return;
 	}
 

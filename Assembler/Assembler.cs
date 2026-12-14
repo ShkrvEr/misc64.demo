@@ -15,6 +15,11 @@ public class Assembler
 	{
 		string[] lines = File.ReadAllLines(fileName);
 
+		return AssembleLines(lines);
+	}
+
+	public uint[] AssembleLines(string[] lines)
+	{
 		// Первый проход заранее запоминает все метки
 		FirstRun(lines);
 
