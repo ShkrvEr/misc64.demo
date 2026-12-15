@@ -44,7 +44,10 @@ public sealed class ConsoleIo
 					pack();
 					break;
 				case "run":
-					run();
+					run("run");
+					break;
+				case "debug":
+					run("debug");
 					break;
 				case "tests":
 					try
@@ -236,7 +239,7 @@ public sealed class ConsoleIo
 		Console.WriteLine($"Образ записан: {tapePath}, Code={code.Length} байт, Data={data.Length} байт по адресу {dataAddress}; {tape.Status}");
 	}
 
-	public void run()
+	public void run(string caller)
 	{
 		if (SelectedFile == null)
 		{
@@ -258,7 +261,7 @@ public sealed class ConsoleIo
 			PackTape(SelectedFile, tapePath, null, 0);
 		}
 
-		RunTapeVm(tapePath, null, 0, 0);
+		RunTapeVm(tapePath, null, 0, 0, caller);
 	}
 
 	public static Cpu LoadProgram(string fileName, out uint[] machineCode)
@@ -273,7 +276,7 @@ public sealed class ConsoleIo
 	}
 
 	// Метод для запуска эмулятора с загруженным образом
-	public static void RunTapeVm(string tapePath, string? exportPath, int dataAddress, int dataLength)
+	public static void RunTapeVm(string tapePath, string? exportPath, int dataAddress, int dataLength, string callerProc)
 	{
 		Cpu cpu = new Cpu();
 		cpu.Init();
@@ -284,16 +287,31 @@ public sealed class ConsoleIo
 		for (int i = 0; i < program.Length; i++)
 			program[i] = cpu.Memory.CodeReadOut(i * 4);
 		Console.WriteLine($"Загружено с ленты: {tape.Status}; Code={result.CodeLength}, Data={result.DataLength}, EntryPoint={result.EntryPoint}");
-		RunInteractive(cpu, program, exportPath == null ? null : () =>
+
+		if (callerProc == "run")
 		{
-			VirtualTape output = VirtualTape.OpenOrCreate(exportPath);
-			new BinaryLoader().ExportToTape(cpu.Memory, output, true, result.CodeLength,
-				dataLength > 0, dataAddress, dataLength, result.EntryPoint);
-			Console.WriteLine($"Сохранено на ленту {exportPath}: Code={result.CodeLength}, Data={dataLength}; {output.Status}");
-		});
+			RunImmediately(cpu, program, exportPath == null ? null : () =>
+			{
+				VirtualTape output = VirtualTape.OpenOrCreate(exportPath);
+				new BinaryLoader().ExportToTape(cpu.Memory, output, true, result.CodeLength,
+					dataLength > 0, dataAddress, dataLength, result.EntryPoint);
+				Console.WriteLine($"Сохранено на ленту {exportPath}: Code={result.CodeLength}, Data={dataLength}; {output.Status}");
+			});
+			return;
+		}
+		else if (callerProc == "debug")
+		{
+			RunStepByStep(cpu, program, exportPath == null ? null : () =>
+			{
+				VirtualTape output = VirtualTape.OpenOrCreate(exportPath);
+				new BinaryLoader().ExportToTape(cpu.Memory, output, true, result.CodeLength,
+					dataLength > 0, dataAddress, dataLength, result.EntryPoint);
+				Console.WriteLine($"Сохранено на ленту {exportPath}: Code={result.CodeLength}, Data={dataLength}; {output.Status}");
+			});
+		}
 	}
 
-	public static void RunInteractive(Cpu cpu, uint[] program, Action? afterRun)
+	public static void RunStepByStep(Cpu cpu, uint[] program, Action? afterRun)
 	{
 		string snapshotPath = Path.Combine(AppContext.BaseDirectory, "vm-snapshot.txt");
 		string[] history = new string[8];
@@ -320,6 +338,44 @@ public sealed class ConsoleIo
 			catch (CpuException error)
 			{
 				lastError = error.Message;
+			}
+
+			WriteSnapshot(cpu, program, history, historyCount, lastError, snapshotPath);
+		}
+
+		WriteSnapshot(cpu, program, history, historyCount, lastError, snapshotPath);
+		Console.WriteLine($"VM остановлена: {cpu.State}, PC = 0x{cpu.PC:X4}");
+		if (cpu.State == VmState.Halted)
+			afterRun?.Invoke();
+		if (cpu.State == VmState.Panic)
+			Bsod.Show($"{lastError}\nPC = 0x{cpu.PC:X4}");
+	}
+
+	public static void RunImmediately(Cpu cpu, uint[] program, Action? afterRun)
+	{
+		string snapshotPath = Path.Combine(AppContext.BaseDirectory, "vm-snapshot.txt");
+		string[] history = new string[8];
+		int historyCount = 0;
+		string lastError = "";
+
+		WriteSnapshot(cpu, program, history, historyCount, lastError, snapshotPath);
+
+		Console.WriteLine("VM запущена. В других окнах запусти режим --watch");
+
+		while (cpu.State == VmState.Running)
+		{
+			DecodedInstruction instruction = Decoder.Decode(cpu.Memory.CodeReadOut(cpu.PC));
+			AddHistory(history, ref historyCount, $"0x{cpu.PC:X4} {FormatInstruction(instruction)}");
+
+			try
+			{
+				cpu.Step();
+				Thread.Sleep(250);	// Добавляем небольшую задержку для наглядности
+			}
+			catch (CpuException error)
+			{
+				lastError = error.Message;
+				break; // Прерываем выполнение при ошибке CPU
 			}
 
 			WriteSnapshot(cpu, program, history, historyCount, lastError, snapshotPath);

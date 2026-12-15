@@ -36,7 +36,8 @@ try
 	{
 		ConsoleIo.RunTapeVm(args[1], args.Length == 5 ? args[2] : null,
 			args.Length == 5 ? int.Parse(args[3]) : 0,
-			args.Length == 5 ? int.Parse(args[4]) : 0);
+			args.Length == 5 ? int.Parse(args[4]) : 0,
+			"debug");
 		return;
 	}
 
@@ -54,7 +55,7 @@ catch (Exception ex) when (ex is FormatException or ArgumentException or IOExcep
 static void RunVm(string sourceFile)
 {
 	Cpu cpu = ConsoleIo.LoadProgram(Path.GetFullPath(sourceFile), out uint[] program);
-	ConsoleIo.RunInteractive(cpu, program, null);
+	ConsoleIo.RunStepByStep(cpu, program, null);
 }
 
 static void WatchPanel(string panelName)
