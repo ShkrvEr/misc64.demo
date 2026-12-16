@@ -40,8 +40,8 @@ public sealed class ConsoleIo
 				case "select":
 					select(argument);
 					break;
-				case "pack":
-					pack();
+				case "newtape":
+					newTape(argument);
 					break;
 				case "run":
 					run("run");
@@ -143,9 +143,10 @@ public sealed class ConsoleIo
 		Console.WriteLine("Доступные команды:");
 		Console.WriteLine("\thelp - показать это сообщение");
 		Console.WriteLine("\tdir - показать список файлов в текущей директории");
-		Console.WriteLine("\tselect <номер> - выбрать файл для загрузки");
-		Console.WriteLine("\tpack - упаковать выбранный файл в формат .m64t (.asm => .m64t)");
-		Console.WriteLine("\trun - запустить выбранный файл в эмуляторе (.asm / .m64t)");
+		Console.WriteLine("\tselect <номер> - выбрать исходник или открыть ленту");
+		Console.WriteLine("\tnewtape <имя.m64t> - создать и открыть ленту в progs");
+		Console.WriteLine("\trun - автоматически запустить выбранный .asm");
+		Console.WriteLine("\tdebug - запустить выбранный .asm по шагам");
 		Console.WriteLine("\ttests - запустить встроенные тесты");
 		Console.WriteLine("\tinteractive - войти в интерактивный режим эмулятора");
 		Console.WriteLine("\tclear - очистить экран");
@@ -188,80 +189,203 @@ public sealed class ConsoleIo
 
 	public void select(string argument)
 	{
-		if (int.TryParse(argument, out int index) && index > 0 && index < FilesAndPaths.Length && FilesAndPaths[index] != null)
+		if (!int.TryParse(argument, out int index) ||
+			index <= 0 || index >= FilesAndPaths.Length || FilesAndPaths[index] == null)
 		{
-			SelectedFile = FilesAndPaths[index];
-			Console.WriteLine($"Выбран файл: {SelectedFile}");
+			Console.WriteLine("Неверный номер файла. Посмотри список командой dir.");
+			return;
 		}
-		else
-			Console.WriteLine("Неверный индекс файла. Используйте команду 'dir' для просмотра доступных файлов.");
+
+		string path = FilesAndPaths[index];
+		if (path.EndsWith(".m64t", StringComparison.OrdinalIgnoreCase))
+		{
+			if (!File.Exists(path))
+			{
+				Console.WriteLine("Не удалось найти выбранную ленту.");
+				return;
+			}
+
+			TapeShell(path);
+			return;
+		}
+
+		if (!path.EndsWith(".asm", StringComparison.OrdinalIgnoreCase))
+		{
+			Console.WriteLine("Выбери файл .asm или .m64t.");
+			return;
+		}
+
+		SelectedFile = path;
+		Console.WriteLine($"Выбран файл: {SelectedFile}");
 	}
 
-	public void pack()
+	private void newTape(string argument)
 	{
-		if (SelectedFile == null)
+		string fileName = argument.Trim().Trim('"');
+		if (fileName != Path.GetFileName(fileName) ||
+			!fileName.EndsWith(".m64t", StringComparison.OrdinalIgnoreCase))
 		{
-			Console.WriteLine("Сначала выберите файл с помощью команды 'select <номер>'.");
+			Console.WriteLine("Укажи имя новой ленты, например newtape math.m64t.");
 			return;
 		}
 
-		if (!SelectedFile.EndsWith(".asm", StringComparison.OrdinalIgnoreCase))
-		{
-			Console.WriteLine("Файл не в формате .asm. Выберите другой файл.");
-			return;
-		}
+		string path = Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "progs", fileName);
+		TapeShell(path, createNew: true);
+		dir(false);
+	}
 
-		string outputFile = Path.ChangeExtension(SelectedFile, ".m64t");
+	private static void TapeShell(string tapePath, bool createNew = false)
+	{
+		VirtualTape tape;
 		try
 		{
-			PackTape(SelectedFile, outputFile, null, 0);
-			Console.WriteLine($"Файл упакован в: {outputFile}");
+			tape = VirtualTape.OpenOrCreate(tapePath, createNew);
 		}
-		catch (Exception ex)
+		catch (Exception error)
 		{
-			Console.WriteLine($"Ошибка при упаковке файла: {ex.Message}");
+			Console.WriteLine($"Ошибка открытия ленты: {error.Message}");
+			return;
+		}
+
+		string tapeName = Path.GetFileNameWithoutExtension(tapePath);
+		Console.WriteLine($"Подключена {Path.GetFileName(tapePath)}, записей: {tape.RecordCount}");
+
+		while (true)
+		{
+			Console.Write($"M64Tape_{tapeName}> ");
+			string? input = Console.ReadLine();
+			if (input == null)
+				return;
+
+			input = input.Trim();
+			if (input.Length == 0)
+				continue;
+
+			string[] parts = input.Split(' ', 2);
+			string command = parts[0].ToLowerInvariant();
+			string argument = parts.Length > 1 ? parts[1].Trim().Trim('"') : "";
+
+			try
+			{
+				switch (command)
+				{
+					case "dir":
+						Console.WriteLine($"Записей: {tape.RecordCount}");
+						for (int i = 0; i < tape.RecordCount; i++)
+						{
+							string mark = i == tape.Position ? "*" : " ";
+							Console.WriteLine($"{mark} {i + 1}. {tape.GetRecordName(i)}");
+						}
+						break;
+
+					case "next":
+						if (tape.RecordCount == 0)
+							Console.WriteLine("Лента пуста.");
+						else if (tape.Position + 1 >= tape.RecordCount)
+							Console.WriteLine("Это последняя запись.");
+						else
+						{
+							tape.NextRecord();
+							Console.WriteLine($"Текущая запись: {tape.Position + 1}. {tape.GetRecordName(tape.Position)}");
+						}
+						break;
+
+					case "rewind":
+						tape.Rewind();
+						Console.WriteLine(tape.RecordCount == 0 ? "Лента пуста." : "Текущая запись: 1.");
+						break;
+
+					case "pack":
+						if (!argument.EndsWith(".asm", StringComparison.OrdinalIgnoreCase))
+						{
+							Console.WriteLine("Укажи исходник, например pack progs/ops.asm.");
+							break;
+						}
+
+						byte[] image = CreateTapeImage(argument, null, 0, out _, out _);
+						string name = Path.GetFileName(argument);
+						tape.AppendRecord(image, name);
+						Console.WriteLine($"Добавлена запись {tape.RecordCount}: {name}");
+						break;
+
+					case "run":
+					case "debug":
+						if (tape.RecordCount == 0)
+							Console.WriteLine("Лента пуста.");
+						else
+							RunTapeVm(tape, command);
+
+						break;
+
+					case "help":
+						Console.WriteLine("dir, next, rewind, pack <путь.asm>, run, debug, eject");
+						break;
+
+					case "eject":
+						return;
+
+					default:
+						Console.WriteLine($"Неизвестная команда ленты: {command}");
+						break;
+				}
+			}
+			catch (Exception error)
+			{
+				Console.WriteLine($"Ошибка: {error.Message}");
+			}
 		}
 	}
 
-	// Метод для упаковки файла в формат .m64t
-	public static void PackTape(string sourcePath, string tapePath, string? dataFile, int dataAddress)
+	private static byte[] CreateTapeImage(string sourcePath, string? dataFile, int dataAddress,
+		out int codeLength, out int dataLength)
 	{
-		uint[] words = new misc64.Assembler.Assembler().AssembleFile(Path.GetFullPath(sourcePath));
+		misc64.Assembler.Assembler assembler = new misc64.Assembler.Assembler();
+		uint[] words = assembler.AssembleFile(Path.GetFullPath(sourcePath));
 		byte[] code = new byte[words.Length * 4];
+
 		for (int i = 0; i < words.Length; i++)
+		{
 			for (int b = 0; b < 4; b++)
 				code[i * 4 + b] = (byte)(words[i] >> (8 * b));
-		byte[] data = dataFile == null ? Array.Empty<byte>() : File.ReadAllBytes(Path.GetFullPath(dataFile));
-		byte[] image = BinaryLoader.CreateImage(code, 0, dataAddress, data);
+		}
+
+		byte[] data = Array.Empty<byte>();
+		if (dataFile != null)
+			data = File.ReadAllBytes(Path.GetFullPath(dataFile));
+
+		codeLength = code.Length;
+		dataLength = data.Length;
+		return BinaryLoader.CreateImage(code, 0, dataAddress, data);
+	}
+
+	public static void PackTape(string sourcePath, string tapePath, string? dataFile, int dataAddress)
+	{
+		byte[] image = CreateTapeImage(sourcePath, dataFile, dataAddress,
+			out int codeLength, out int dataLength);
+
 		VirtualTape tape = VirtualTape.OpenOrCreate(tapePath);
 		tape.Rewind();
-		tape.WriteRecord(image);
-		Console.WriteLine($"Образ записан: {tapePath}, Code={code.Length} байт, Data={data.Length} байт по адресу {dataAddress}; {tape.Status}");
+		tape.WriteRecord(image, Path.GetFileName(sourcePath));
+		Console.WriteLine($"Образ записан: {tapePath}, Code={codeLength} байт, Data={dataLength} байт по адресу {dataAddress}; {tape.Status}");
 	}
 
 	public void run(string caller)
 	{
 		if (SelectedFile == null)
 		{
-			Console.WriteLine("Сначала выберите файл с помощью команды 'select <номер>'.");
+			Console.WriteLine("Сначала выбери .asm командой select <номер>.");
 			return;
 		}
 
-		if (!SelectedFile.EndsWith(".m64t", StringComparison.OrdinalIgnoreCase) && !SelectedFile.EndsWith(".asm", StringComparison.OrdinalIgnoreCase))
+		try
 		{
-			Console.WriteLine("Файл не в формате .m64t или .asm. Выберите другой файл.");
-			return;
+			Cpu cpu = LoadProgram(SelectedFile, out uint[] program);
+			RunProgram(cpu, program, caller);
 		}
-
-		string tapePath = SelectedFile;
-
-		if (SelectedFile.EndsWith(".asm", StringComparison.OrdinalIgnoreCase))
+		catch (Exception error)
 		{
-			tapePath = Path.ChangeExtension(SelectedFile, ".m64t");
-			PackTape(SelectedFile, tapePath, null, 0);
+			Console.WriteLine($"Ошибка запуска: {error.Message}");
 		}
-
-		RunTapeVm(tapePath, null, 0, 0, caller);
 	}
 
 	public static Cpu LoadProgram(string fileName, out uint[] machineCode)
@@ -278,37 +402,50 @@ public sealed class ConsoleIo
 	// Метод для запуска эмулятора с загруженным образом
 	public static void RunTapeVm(string tapePath, string? exportPath, int dataAddress, int dataLength, string callerProc)
 	{
+		VirtualTape tape = VirtualTape.OpenOrCreate(tapePath);
+		tape.Rewind();
+		RunTapeVm(tape, callerProc, exportPath, dataAddress, dataLength);
+	}
+
+	private static void RunTapeVm(VirtualTape tape, string callerProc, string? exportPath = null,
+		int dataAddress = 0, int dataLength = 0)
+	{
 		Cpu cpu = new Cpu();
 		cpu.Init();
-		VirtualTape tape = VirtualTape.OpenOrCreate(tapePath);
-		ImageLoadResult result = new BinaryLoader().LoadFromTape(tape, cpu.Memory);
+
+		// Читаем запись с текущей позиции
+		BinaryLoader loader = new BinaryLoader();
+		ImageLoadResult result = loader.Load(tape.ReadRecord(), cpu.Memory);
 		cpu.PC = result.EntryPoint;
+
 		uint[] program = new uint[result.CodeLength / 4];
 		for (int i = 0; i < program.Length; i++)
 			program[i] = cpu.Memory.CodeReadOut(i * 4);
+
 		Console.WriteLine($"Загружено с ленты: {tape.Status}; Code={result.CodeLength}, Data={result.DataLength}, EntryPoint={result.EntryPoint}");
 
-		if (callerProc == "run")
+		Action? afterRun = null;
+		if (exportPath != null)
 		{
-			RunImmediately(cpu, program, exportPath == null ? null : () =>
+			string outputPath = exportPath;
+			afterRun = () =>
 			{
-				VirtualTape output = VirtualTape.OpenOrCreate(exportPath);
-				new BinaryLoader().ExportToTape(cpu.Memory, output, true, result.CodeLength,
+				VirtualTape outputTape = VirtualTape.OpenOrCreate(outputPath);
+				loader.ExportToTape(cpu.Memory, outputTape, true, result.CodeLength,
 					dataLength > 0, dataAddress, dataLength, result.EntryPoint);
-				Console.WriteLine($"Сохранено на ленту {exportPath}: Code={result.CodeLength}, Data={dataLength}; {output.Status}");
-			});
-			return;
+				Console.WriteLine($"Сохранено на ленту {outputPath}: Code={result.CodeLength}, Data={dataLength}; {outputTape.Status}");
+			};
 		}
-		else if (callerProc == "debug")
-		{
-			RunStepByStep(cpu, program, exportPath == null ? null : () =>
-			{
-				VirtualTape output = VirtualTape.OpenOrCreate(exportPath);
-				new BinaryLoader().ExportToTape(cpu.Memory, output, true, result.CodeLength,
-					dataLength > 0, dataAddress, dataLength, result.EntryPoint);
-				Console.WriteLine($"Сохранено на ленту {exportPath}: Code={result.CodeLength}, Data={dataLength}; {output.Status}");
-			});
-		}
+
+		RunProgram(cpu, program, callerProc, afterRun);
+	}
+
+	private static void RunProgram(Cpu cpu, uint[] program, string mode, Action? afterRun = null)
+	{
+		if (mode == "run")
+			RunImmediately(cpu, program, afterRun);
+		else if (mode == "debug")
+			RunStepByStep(cpu, program, afterRun);
 	}
 
 	public static void RunStepByStep(Cpu cpu, uint[] program, Action? afterRun)

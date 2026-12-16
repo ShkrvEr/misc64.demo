@@ -16,7 +16,7 @@ public class BinaryLoader
 		CheckSections(code.Length, entryPoint, dataAddress, data.Length);
 
 		using (MemoryStream stream = new MemoryStream())
-	using (BinaryWriter writer = new BinaryWriter(stream))
+		using (BinaryWriter writer = new BinaryWriter(stream))
 		{
 			// Заголовок образа идёт первым
 			writer.Write(System.Text.Encoding.ASCII.GetBytes(Signature));
@@ -33,6 +33,10 @@ public class BinaryLoader
 		}
 	}
 
+	/// <summary>Загружает образ M64P в память, проверяя подпись, версию и размеры секций</summary>
+	/// <param name="image">Массив байтов с образом M64P</param>
+	/// <param name="memory">Память виртуальной машины, куда будут скопированы секции Code и Data</param>
+	/// <returns>Результат загрузки с точкой входа и размерами секций</returns>
 	public ImageLoadResult Load(byte[] image, Memory memory)
 	{
 		// Проход 1: читаем заголовок и проверяем образ, пока память не меняем
@@ -140,6 +144,7 @@ public class BinaryLoader
 		return value;
 	}
 
+	/// Проверяет, что секции Code/Data помещаются в память и EntryPoint указывает на команду внутри Code
 	private static void CheckSections(int codeLength, int entryPoint, int dataAddress, int dataLength,
 		int codeSize = 65_536, int dataSize = 65_536)
 	{
