@@ -4,6 +4,8 @@ using misc64.Io;
 
 try
 {
+	destroyOldSnapshot();
+
 	// Шелл режим
 	if (args.Length >= 1 && args[0] == "--shell")
 	{
@@ -96,4 +98,10 @@ static void WatchPanel(string panelName)
 
 		Thread.Sleep(250);
 	}
+}
+
+static void destroyOldSnapshot()
+{
+	string snapshotPath = Path.Combine(AppContext.BaseDirectory, "vm-snapshot.txt");
+	File.WriteAllText(snapshotPath, string.Empty);
 }

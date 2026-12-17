@@ -318,7 +318,13 @@ public sealed class ConsoleIo
 						break;
 
 					case "help":
-						Console.WriteLine("dir, next, rewind, pack <путь.asm>, run, debug, eject");
+						Console.WriteLine("\tdir - просмотр записей на ленте");
+						Console.WriteLine("\tnext - перемотать ленту к следующей записи"); 
+						Console.WriteLine("\trewind - отматать ленту к началу");
+						Console.WriteLine("\tpack <путь.asm> - упаковать .asm на ленту (.asm => .m64t)"); 
+						Console.WriteLine("\trun - загрузить запись на исполнение"); 
+						Console.WriteLine("\tdebug - загрузить запись на исполнение (пошаговое исполнение)"); 
+						Console.WriteLine("\teject - выйти из шелл режима управления лентой");
 						break;
 
 					case "eject":
