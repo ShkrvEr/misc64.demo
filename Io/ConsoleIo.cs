@@ -144,11 +144,11 @@ public sealed class ConsoleIo
 		Console.WriteLine("\thelp - показать это сообщение");
 		Console.WriteLine("\tdir - показать список файлов в текущей директории");
 		Console.WriteLine("\tselect <номер> - выбрать исходник или открыть ленту");
-		Console.WriteLine("\tnewtape <имя.m64t> - создать и открыть ленту в progs");
+		Console.WriteLine("\tnewtape <имя.m64t> - создать и открыть ленту в progs/");
 		Console.WriteLine("\trun - автоматически запустить выбранный .asm");
 		Console.WriteLine("\tdebug - запустить выбранный .asm по шагам");
 		Console.WriteLine("\ttests - запустить встроенные тесты");
-		Console.WriteLine("\tinteractive - войти в интерактивный режим эмулятора");
+		Console.WriteLine("\tinteractive - интерактивный режим эмулятора");
 		Console.WriteLine("\tclear - очистить экран");
 		Console.WriteLine("\texit - выйти из шелла");
 	}
